@@ -10,8 +10,10 @@ import {
   answerFromMemory,
   answerWithControlledResearch,
   buildReviewDashboard,
+  createLlmClientFromEnv,
   createSearchAdapterFromEnv,
   ingestFactsIntoGraph,
+  ingestFactsIntoGraphWithLlm,
   renderReviewDashboardHtml,
   toReviewMemoryQaSnapshot,
   verifyFacts
@@ -120,6 +122,7 @@ const server = createServer(async (req, res) => {
           memory,
           searchAdapter,
           sources: accumulatedSources,
+          graph,
           options: {
             useSemanticMemory: false,
             maxRounds: 1,
@@ -134,10 +137,25 @@ const server = createServer(async (req, res) => {
         }
         if (answer.newFacts?.length) {
           accumulatedFacts.push(...answer.newFacts);
-          ingestFactsIntoGraph(graph, answer.newFacts, {
-            sources: answer.newSources,
-            verificationResults: verifyFacts(answer.newFacts)
-          });
+          const verificationResults = verifyFacts(answer.newFacts);
+          if (process.env.DW1_GRAPH_LLM === "true") {
+            try {
+              await ingestFactsIntoGraphWithLlm(graph, answer.newFacts, createLlmClientFromEnv(), {
+                sources: answer.newSources,
+                verificationResults
+              });
+            } catch {
+              ingestFactsIntoGraph(graph, answer.newFacts, {
+                sources: answer.newSources,
+                verificationResults
+              });
+            }
+          } else {
+            ingestFactsIntoGraph(graph, answer.newFacts, {
+              sources: answer.newSources,
+              verificationResults
+            });
+          }
           await graph.persist();
         }
         await memory.persist();
@@ -145,7 +163,8 @@ const server = createServer(async (req, res) => {
         answer = answerFromMemory({
           question,
           memory,
-          sources: accumulatedSources
+          sources: accumulatedSources,
+          graph
         });
       }
 
@@ -173,6 +192,7 @@ const server = createServer(async (req, res) => {
         memoryChunks: memory.list().length,
         graphEntities: graph.listEntities().length,
         graphRelations: graph.listRelations().length,
+        graphEvidenceCount: answer.graphEvidence?.length ?? 0,
         export: exportInfo
       });
     }

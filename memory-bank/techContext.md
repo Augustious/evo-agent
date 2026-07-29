@@ -23,6 +23,7 @@
 - `npm run smoke:dw1-memory-research:real`：真实搜索 API 受控补搜冒烟（默认不整页解析）。
 - `npm run qa:server`：本机问答服务（`127.0.0.1:8787`）；支持导出审阅面板与图谱入库。
 - `npm run smoke:dw1-graph`：轻量 GraphRAG 冒烟。
+- `npm run smoke:dw1-graph-llm`：LLM 图谱增强冒烟；`DW1_GRAPH_LLM_SMOKE=true` 时要求真实 LLM 成功。
 - `npm run smoke:dw1-review`：生成静态 HTML 审阅面板到 `data/dw1-review-smoke.html`。
 - `npm run smoke:dw1-real`：加载 `.env`/`.env.local`，使用真实搜索 API 和网页解析执行 DW-1 冒烟测试。该命令不会打印 API Key。
 - `npm run smoke:dw1-real:batch`：运行 3 个真实财经新闻主题的批量冒烟测试，使用较小 `maxResults` 控制成本。

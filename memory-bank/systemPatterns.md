@@ -15,6 +15,7 @@ DW-1 当前采用轻量 TypeScript 核心库实现，目录为 `src/dw1/`。模�
 - `memoryResearch.ts`：记忆不足时的受控补搜；硬限制轮次/查询/结果数，回写记忆后二次作答。
 - `graphStore.ts`：内存/文件图谱存储与实体检索。
 - `graphExtraction.ts`：从事实与核验结果生成实体/关系候选（含冲突边）。
+- `graphLlmExtraction.ts`：LLM 增强实体/关系抽取，失败回退启发式。
 - `reporting.ts`：基于来源和核验结果生成带引用、置信度和风险提示的新闻报道。
 - `observability.ts`：生成任务状态、来源等级、事实数量、冲突数量和低置信度信号快照。
 - `http.ts`：封装可注入的 `HttpFetch`，真实运行时使用 `globalThis.fetch`，测试中注入 mock。

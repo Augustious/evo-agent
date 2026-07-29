@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { InMemoryRagStore, answerFromMemory } from "../src/dw1/index.js";
+import {
+  InMemoryGraphStore,
+  InMemoryRagStore,
+  answerFromMemory,
+  ingestFactsIntoGraph
+} from "../src/dw1/index.js";
 import type { ExtractedFact, SourceDocument } from "../src/dw1/index.js";
 
 const sourceFed: SourceDocument = {
@@ -125,5 +130,41 @@ describe("DW-1 memory-first Q&A", () => {
     assert.equal(answer.knowledgeStatus, "gap");
     assert.equal(answer.retrievedCount, 0);
     assert.equal(answer.confidence, "low");
+    assert.equal(answer.graphEvidence.length, 0);
+  });
+
+  it("includes graph evidence in the answer body when a graph store is provided", () => {
+    const memory = new InMemoryRagStore();
+    const graph = new InMemoryGraphStore();
+    ingestFactsIntoGraph(graph, [factFed, factAsia]);
+
+    const answer = answerFromMemory({
+      question: "Federal Reserve Asian equities",
+      memory,
+      graph,
+      sources: [sourceFed]
+    });
+
+    assert.ok(answer.graphEvidence.length >= 1);
+    assert.match(answer.answer, /图谱证据/);
+    assert.match(answer.answer, /Federal Reserve|Asian equities/);
+    assert.ok(answer.answer.includes("图谱命中数："));
+  });
+
+  it("uses graph hits to soften a pure memory gap into partial", () => {
+    const memory = new InMemoryRagStore();
+    const graph = new InMemoryGraphStore();
+    ingestFactsIntoGraph(graph, [factFed]);
+
+    const answer = answerFromMemory({
+      question: "Federal Reserve",
+      memory,
+      graph
+    });
+
+    assert.equal(answer.knowledgeStatus, "partial");
+    assert.equal(answer.knownFromMemory.length, 0);
+    assert.ok(answer.graphEvidence.length >= 1);
+    assert.ok(answer.knowledgeGaps.some((gap) => gap.includes("图谱")));
   });
 });

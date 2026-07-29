@@ -1,11 +1,14 @@
 import { mkdir, writeFile } from "node:fs/promises";
 
 import {
+  InMemoryGraphStore,
   InMemoryRagStore,
   StaticSearchAdapter,
+  answerFromMemory,
   answerWithControlledResearch,
   buildReviewDashboard,
   generateNewsReport,
+  ingestFactsIntoGraph,
   readSmokeHistory,
   renderReviewDashboardHtml,
   toReviewMemoryQaSnapshot,
@@ -64,6 +67,7 @@ const report = generateNewsReport({
 });
 
 const memory = new InMemoryRagStore();
+const graph = new InMemoryGraphStore();
 const researchAdapter = new StaticSearchAdapter({
   "ECB digital euro": [
     {
@@ -90,6 +94,7 @@ const researchAdapter = new StaticSearchAdapter({
 const researchAnswer = await answerWithControlledResearch({
   question: "ECB digital euro",
   memory,
+  graph,
   searchAdapter: researchAdapter,
   options: {
     useSemanticMemory: false,
@@ -100,7 +105,23 @@ const researchAnswer = await answerWithControlledResearch({
   }
 });
 
+if (researchAnswer.newFacts?.length) {
+  ingestFactsIntoGraph(graph, researchAnswer.newFacts, {
+    sources: researchAnswer.newSources,
+    verificationResults: verifyFacts(researchAnswer.newFacts)
+  });
+}
+
+// Re-answer once so the snapshot includes graphEvidence after ingest.
+const answerWithGraph = answerFromMemory({
+  question: "ECB digital euro",
+  memory,
+  graph,
+  sources: researchAnswer.newSources ?? []
+});
+
 const smokeHistory = await readSmokeHistory("data/dw1-expanded-smoke-history.json");
+const conflictRelationCount = graph.listRelations().filter((relation) => relation.status === "conflict").length;
 const model = buildReviewDashboard({
   tasks,
   sources,
@@ -109,7 +130,25 @@ const model = buildReviewDashboard({
   smokeHistory,
   reports: [report],
   memoryHits: memory.retrieve("ECB digital euro", 5),
-  memoryQa: toReviewMemoryQaSnapshot(researchAnswer)
+  memoryQa: toReviewMemoryQaSnapshot({
+    ...researchAnswer,
+    answer: answerWithGraph.answer,
+    knowledgeStatus: answerWithGraph.knowledgeStatus,
+    confidence: answerWithGraph.confidence,
+    knownFromMemory: answerWithGraph.knownFromMemory,
+    knowledgeGaps: answerWithGraph.knowledgeGaps,
+    citations: answerWithGraph.citations,
+    suggestedLearningQueries: answerWithGraph.suggestedLearningQueries,
+    graphEvidence: answerWithGraph.graphEvidence,
+    retrievedCount: answerWithGraph.retrievedCount
+  }),
+  graph: {
+    entityCount: graph.listEntities().length,
+    relationCount: graph.listRelations().length,
+    conflictRelationCount,
+    topEntities: graph.listEntities().slice(0, 8),
+    topRelations: graph.listRelations().slice(0, 8)
+  }
 });
 const html = renderReviewDashboardHtml(model);
 const outputPath = "data/dw1-review-smoke.html";
@@ -126,7 +165,13 @@ console.log(`Flagged facts: ${model.flaggedFacts.length}`);
 console.log(`Smoke history runs: ${model.smokeHistory.length}`);
 console.log(`Memory Q&A status: ${model.memoryQa?.knowledgeStatus ?? "none"}`);
 console.log(`Memory Q&A research: ${model.memoryQa?.research?.performed ?? false}`);
+console.log(`Memory Q&A graph hits: ${model.memoryQa?.graphEvidence?.length ?? 0}`);
 
-if (!html.includes("DW-1 审阅面板") || !html.includes("记忆问答 / 受控补搜") || !model.memoryQa) {
+if (
+  !html.includes("DW-1 审阅面板") ||
+  !html.includes("记忆问答 / 受控补搜") ||
+  !html.includes("图谱命中") ||
+  !model.memoryQa
+) {
   process.exitCode = 1;
 }

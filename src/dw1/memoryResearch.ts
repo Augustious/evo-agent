@@ -3,6 +3,7 @@ import { extractFactsFromSources } from "./factVerification.js";
 import {
   answerFromMemory,
   answerFromMemorySemantic,
+  type GraphRetriever,
   type MemoryQaOptions,
   type MemoryRetriever
 } from "./memoryQa.js";
@@ -43,6 +44,7 @@ export interface ControlledResearchInput {
   memory: WritableMemoryStore;
   searchAdapter: SearchAdapter;
   sources?: SourceDocument[];
+  graph?: GraphRetriever;
   embedder?: EmbeddingClient;
   options?: ControlledResearchOptions;
 }
@@ -80,6 +82,7 @@ export async function answerWithControlledResearch(
     question,
     memory: input.memory,
     sources: knownSources,
+    graph: input.graph,
     embedder: input.embedder,
     useSemanticMemory: options.useSemanticMemory,
     memoryQa: options.memoryQa
@@ -154,6 +157,7 @@ export async function answerWithControlledResearch(
             question,
             memory: input.memory,
             sources: knownSources,
+            graph: input.graph,
             embedder: input.embedder,
             useSemanticMemory: options.useSemanticMemory,
             memoryQa: options.memoryQa
@@ -189,6 +193,7 @@ async function answerMemoryFirst(input: {
   question: string;
   memory: WritableMemoryStore;
   sources: SourceDocument[];
+  graph?: GraphRetriever;
   embedder?: EmbeddingClient;
   useSemanticMemory: boolean;
   memoryQa?: MemoryQaOptions;
@@ -198,6 +203,7 @@ async function answerMemoryFirst(input: {
       question: input.question,
       memory: input.memory,
       sources: input.sources,
+      graph: input.graph,
       embedder: input.embedder,
       options: input.memoryQa
     });
@@ -207,6 +213,7 @@ async function answerMemoryFirst(input: {
     question: input.question,
     memory: input.memory,
     sources: input.sources,
+    graph: input.graph,
     options: input.memoryQa
   });
 }

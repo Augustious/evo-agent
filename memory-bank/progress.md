@@ -162,11 +162,34 @@
 - 审阅面板新增「轻量 GraphRAG」区与实体计数指标。
 - `smoke:dw1-graph` 通过；`npm test` 64/64。
 
+### 已完成（续：图谱证据并入问答）
+
+- `answerFromMemory` / 受控补搜 / `qa:server` 透传 `graph`。
+- 回答正文新增【图谱证据】；`MemoryAnswer.graphEvidence` 结构化返回。
+- 仅图谱命中时标记 `partial`，并提示需补齐可核验事实。
+- `graphMinScore` 默认 0.25，避免 `the` 等停用词造成误命中。
+- `npm test` 66/66；`smoke:dw1-memory-qa` 通过。
+
+### 已完成（续：LLM 图谱抽取）
+
+- 新增 `graphLlmExtraction.ts`：`extractGraphCandidatesWithLlm` / `parseGraphExtraction` / `ingestFactsIntoGraphWithLlm`。
+- 策略：启发式保底 + LLM 增强；失败不阻断主流程（`llm_fallback`）。
+- `smoke:dw1-graph-llm`；`qa:server` 支持 `DW1_GRAPH_LLM=true`。
+- 真实本地模型冒烟：method=`mixed`，entities=7，LLM applied entities=4 / relations=2。
+- `npm test` 70/70。
+
+### 已完成（续：审阅面板图谱命中）
+
+- `ReviewMemoryQaSnapshot.graphEvidence` + `ReviewMemoryQaGraphHitView`。
+- 静态审阅面板新增「图谱命中」表与 `data-qa-filter="graph"` 筛选。
+- `smoke:dw1-review` 接入 `InMemoryGraphStore`，验证 graphHits=2。
+- `qa:server` 的 `toReviewMemoryQaSnapshot(lastAnswer)` 自动带上图谱命中。
+
 ### 下一步建议
 
-1. 可选：LLM 增强实体/关系抽取，再评估 Neo4j。
-2. 可选：图谱检索并入记忆问答正文证据段。
-3. 继续暂缓 React/Shadcn，除非出现图表、多页路由或第二 Agent UI。
+1. 可选：提交当前分支增量 commit。
+2. 后续再评估 Neo4j；当前 FileGraphStore 足够 MVP。
+3. 继续暂缓 React/Shadcn。
 
 ### 技术债与风险
 
@@ -174,5 +197,5 @@
 - 来源排序已有时效性和社交降权，但仍应在更大真实样本集上校准权重。
 - 本地确定性向量适合离线测试，真实释义召回应使用 `DW1_EMBEDDING_PROVIDER=ollama`。
 - `FileRagStore` / `FileGraphStore` 适合 MVP；规模上来后需 ANN / 图数据库。
-- 图谱抽取当前为启发式，召回与类型精度有限。
+- LLM 图谱抽取依赖本地/兼容模型可用性；失败时回退启发式。
 - 真实补搜默认依赖搜索 snippet/raw，质量低于整页解析路径。

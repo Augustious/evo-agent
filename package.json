@@ -17,6 +17,7 @@
     "smoke:dw1-memory-research:real": "npm run build && node scripts/dw1-memory-research-real-smoke.mjs",
     "qa:server": "npm run build && node scripts/dw1-qa-server.mjs",
     "smoke:dw1-graph": "npm run build && node scripts/dw1-graph-smoke.mjs",
+    "smoke:dw1-graph-llm": "npm run build && node scripts/dw1-graph-llm-smoke.mjs",
     "smoke:dw1-real:expanded": "npm run build && node scripts/dw1-real-expanded-smoke.mjs",
     "smoke:dw1-real:batch": "npm run build && node scripts/dw1-real-batch-smoke.mjs",
     "smoke:dw1-review": "npm run build && node scripts/dw1-review-smoke.mjs",

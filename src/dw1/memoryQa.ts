@@ -6,6 +6,7 @@ import type {
   MemoryAnswerCitation,
   MemoryRetrieveMode,
   MemoryRetrieveOptions,
+  RetrievedGraphEvidence,
   RetrievedMemory,
   SourceDocument
 } from "./types.js";
@@ -15,6 +16,10 @@ export interface MemoryRetriever {
   ensureEmbeddings?(embedder: EmbeddingClient): Promise<number>;
 }
 
+export interface GraphRetriever {
+  retrieve(query: string, limit?: number): RetrievedGraphEvidence[];
+}
+
 export interface MemoryQaOptions {
   limit?: number;
   minScore?: number;
@@ -22,17 +27,22 @@ export interface MemoryQaOptions {
   queryEmbedding?: number[];
   keywordWeight?: number;
   vectorWeight?: number;
+  graphLimit?: number;
+  graphMinScore?: number;
 }
 
 export interface MemoryQaInput {
   question: string;
   memory: MemoryRetriever;
   sources?: SourceDocument[];
+  graph?: GraphRetriever;
   options?: MemoryQaOptions;
 }
 
 const DEFAULT_LIMIT = 5;
 const DEFAULT_MIN_SCORE = 0.15;
+const DEFAULT_GRAPH_LIMIT = 5;
+const DEFAULT_GRAPH_MIN_SCORE = 0.25;
 
 /**
  * Hybrid memory-first Q&A: embed store + query, then answer via hybrid retrieval.
@@ -62,6 +72,8 @@ export function answerFromMemory(input: MemoryQaInput): MemoryAnswer {
   const question = input.question.trim();
   const limit = input.options?.limit ?? DEFAULT_LIMIT;
   const minScore = input.options?.minScore ?? DEFAULT_MIN_SCORE;
+  const graphLimit = input.options?.graphLimit ?? DEFAULT_GRAPH_LIMIT;
+  const graphMinScore = input.options?.graphMinScore ?? DEFAULT_GRAPH_MIN_SCORE;
   const sourceById = indexSources(input.sources ?? []);
 
   const retrieved = question.length === 0
@@ -75,14 +87,22 @@ export function answerFromMemory(input: MemoryQaInput): MemoryAnswer {
         })
         .filter((hit) => hit.score >= minScore);
 
+  const graphEvidence =
+    question.length === 0 || !input.graph
+      ? []
+      : input.graph.retrieve(question, graphLimit).filter((hit) => hit.score >= graphMinScore);
+
   const citations = retrieved.map((hit) => toCitation(hit, sourceById));
   const factCitations = citations.filter((citation) => citation.kind === "fact");
   const sourceCitations = citations.filter((citation) => citation.kind === "source");
   const knownFromMemory = buildKnownStatements(factCitations, sourceCitations);
-  const knowledgeStatus = deriveKnowledgeStatus(retrieved, factCitations.length);
-  const knowledgeGaps = deriveKnowledgeGaps(question, knowledgeStatus, knownFromMemory.length);
+  let knowledgeStatus = deriveKnowledgeStatus(retrieved, factCitations.length);
+  if (knowledgeStatus === "gap" && graphEvidence.length > 0) {
+    knowledgeStatus = "partial";
+  }
+  const knowledgeGaps = deriveKnowledgeGaps(question, knowledgeStatus, knownFromMemory.length, graphEvidence.length);
   const suggestedLearningQueries = deriveLearningQueries(question, knowledgeStatus);
-  const confidence = deriveConfidence(knowledgeStatus, factCitations, retrieved);
+  const confidence = deriveConfidence(knowledgeStatus, factCitations, retrieved, graphEvidence.length);
 
   return {
     id: `memory-answer-${Date.now().toString(36)}`,
@@ -94,7 +114,8 @@ export function answerFromMemory(input: MemoryQaInput): MemoryAnswer {
       knowledgeGaps,
       suggestedLearningQueries,
       confidence,
-      citationCount: citations.length
+      citationCount: citations.length,
+      graphEvidence
     }),
     confidence,
     knowledgeStatus,
@@ -103,6 +124,7 @@ export function answerFromMemory(input: MemoryQaInput): MemoryAnswer {
     citations,
     suggestedLearningQueries,
     retrievedCount: retrieved.length,
+    graphEvidence,
     generatedAt: new Date().toISOString()
   };
 }
@@ -181,7 +203,8 @@ function deriveKnowledgeStatus(retrieved: RetrievedMemory[], factCount: number):
 function deriveKnowledgeGaps(
   question: string,
   status: KnowledgeStatus,
-  knownCount: number
+  knownCount: number,
+  graphHitCount: number
 ): string[] {
   if (status === "sufficient") {
     return [];
@@ -198,7 +221,11 @@ function deriveKnowledgeGaps(
     `当前仅检索到 ${knownCount} 条相关记忆，证据不足以支撑完整结论。`
   ];
   if (knownCount === 0) {
-    gaps.push("命中主要来自来源摘要，缺少可独立核验的事实条目。");
+    gaps.push(
+      graphHitCount > 0
+        ? "文本记忆未命中，但图谱有相关实体/关系；结论仍需补齐可核验事实。"
+        : "命中主要来自来源摘要，缺少可独立核验的事实条目。"
+    );
   } else {
     gaps.push("建议补充独立来源或扩大检索范围后再下判断。");
   }
@@ -225,9 +252,10 @@ function deriveLearningQueries(question: string, status: KnowledgeStatus): strin
 function deriveConfidence(
   status: KnowledgeStatus,
   factCitations: MemoryAnswerCitation[],
-  retrieved: RetrievedMemory[]
+  retrieved: RetrievedMemory[],
+  graphHitCount: number
 ): Confidence {
-  if (status === "gap" || retrieved.length === 0) {
+  if (status === "gap" || (retrieved.length === 0 && graphHitCount === 0)) {
     return "low";
   }
 
@@ -263,12 +291,14 @@ function buildAnswer(input: {
   suggestedLearningQueries: string[];
   confidence: Confidence;
   citationCount: number;
+  graphEvidence: RetrievedGraphEvidence[];
 }): string {
   const lines = [
     `问题：${input.question || "（空问题）"}`,
     `知识状态：${describeKnowledgeStatus(input.knowledgeStatus)}`,
     `回答置信度：${input.confidence}`,
     `记忆引用数：${input.citationCount}`,
+    `图谱命中数：${input.graphEvidence.length}`,
     "",
     "【已知知识库结论】"
   ];
@@ -279,6 +309,31 @@ function buildAnswer(input: {
     });
   } else {
     lines.push("无。当前回答不依赖模型参数记忆，也不编造结论。");
+  }
+
+  lines.push("", "【图谱证据】");
+  if (input.graphEvidence.length > 0) {
+    input.graphEvidence.forEach((hit, index) => {
+      const relationSummary =
+        hit.relations.length === 0
+          ? "无直接关系边"
+          : hit.relations
+              .slice(0, 3)
+              .map((relation) => `${relation.type}${relation.status === "conflict" ? "(conflict)" : ""}`)
+              .join(", ");
+      lines.push(
+        `${index + 1}. ${hit.entity.name} [${hit.entity.type}] score=${hit.score.toFixed(2)}; relations=${relationSummary}`
+      );
+      if (hit.entity.description) {
+        lines.push(`   ${hit.entity.description}`);
+      }
+      const conflict = hit.relations.find((relation) => relation.status === "conflict");
+      if (conflict) {
+        lines.push(`   冲突提示：${conflict.evidence}`);
+      }
+    });
+  } else {
+    lines.push("无图谱命中。");
   }
 
   lines.push("", "【知识缺口】");
@@ -297,7 +352,7 @@ function buildAnswer(input: {
     });
   }
 
-  lines.push("", "说明：上列【已知知识库结论】仅来自当前 RAG 记忆检索，不将模型推断表述为事实。");
+  lines.push("", "说明：上列【已知知识库结论】仅来自当前 RAG 记忆检索；【图谱证据】来自轻量 GraphRAG，不将模型推断表述为事实。");
   return lines.join("\n");
 }
 

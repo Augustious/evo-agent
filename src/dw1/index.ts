@@ -15,6 +15,12 @@ export { answerWithControlledResearch } from "./memoryResearch.js";
 export { FileGraphStore, InMemoryGraphStore } from "./graphStore.js";
 export { ingestFactsIntoGraph } from "./graphExtraction.js";
 export {
+  applyGraphCandidatesToStore,
+  extractGraphCandidatesWithLlm,
+  ingestFactsIntoGraphWithLlm,
+  parseGraphExtraction
+} from "./graphLlmExtraction.js";
+export {
   assessPageQuality,
   assessSourcesQuality,
   isAggregatorSource,
@@ -73,7 +79,7 @@ export type {
   VerificationResult
 } from "./types.js";
 export type { EmbeddingAdapterOptions, EmbeddingClient } from "./embeddings.js";
-export type { MemoryQaInput, MemoryQaOptions, MemoryRetriever } from "./memoryQa.js";
+export type { MemoryQaInput, MemoryQaOptions, MemoryRetriever, GraphRetriever } from "./memoryQa.js";
 export type {
   ControlledResearchAnswer,
   ControlledResearchInput,
@@ -82,6 +88,14 @@ export type {
 } from "./memoryResearch.js";
 export type { GraphSnapshot } from "./graphStore.js";
 export type { GraphIngestResult } from "./graphExtraction.js";
+export type {
+  GraphEntityCandidate,
+  GraphExtractionCandidates,
+  GraphExtractionMethod,
+  GraphLlmExtractionOptions,
+  GraphLlmIngestResult,
+  GraphRelationCandidate
+} from "./graphLlmExtraction.js";
 export type { ContextDistillationOptions } from "./contextDistillation.js";
 export type { ContextOptimizer } from "./contextOptimizer.js";
 export type { HttpFetch, HttpRequestInit, HttpResponse } from "./http.js";
@@ -94,6 +108,7 @@ export type {
   ReviewDashboardModel,
   ReviewGraphSnapshot,
   ReviewMemoryQaCitationView,
+  ReviewMemoryQaGraphHitView,
   ReviewMemoryQaResearchView,
   ReviewMemoryQaSnapshot
 } from "./reviewDashboard.js";

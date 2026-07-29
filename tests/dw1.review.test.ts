@@ -197,6 +197,16 @@ describe("DW-1 review dashboard", () => {
           }
         ],
         suggestedLearningQueries: ["Federal Reserve Asian equities official regulator exchange"],
+        graphEvidence: [
+          {
+            entityName: "Federal Reserve",
+            entityType: "org",
+            score: 0.8,
+            description: "Fed held rates.",
+            relationSummary: "impacts",
+            conflictEvidence: undefined
+          }
+        ],
         research: {
           performed: true,
           rounds: 1,
@@ -268,9 +278,13 @@ describe("DW-1 review dashboard", () => {
     assert.match(html, /Gold safe haven report|Geopolitical tensions impact on gold/);
     assert.match(html, /记忆问答 \/ 受控补搜/);
     assert.match(html, /data-qa-filter="citation"/);
+    assert.match(html, /data-qa-filter="graph"/);
     assert.match(html, /data-qa-toggle="research"/);
     assert.match(html, /Federal Reserve Asian equities/);
     assert.match(html, /显示补搜元数据/);
     assert.match(html, /轻量 GraphRAG/);
+    assert.match(html, /图谱命中/);
+    assert.match(html, /data-qa-graph/);
+    assert.match(html, /function applyQaGraphFilter/);
   });
 });

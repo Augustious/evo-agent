@@ -2,9 +2,9 @@
 
 ## 当前任务
 
-已完成「导出问答到审阅面板」与「轻量 GraphRAG」：
-- `qa:server` 支持 `POST /export-review`、`GET /review.html`，以及 `/qa` 的 `exportReview`。
-- `FileGraphStore` + `ingestFactsIntoGraph()`；冲突边不覆盖；审阅面板展示图谱快照。
+已完成「审阅面板展示图谱命中」：`ReviewMemoryQaSnapshot.graphEvidence` + 面板「图谱命中」表与筛选；`smoke:dw1-review` 验证 graphHits=2。
+
+此前已完成「LLM 实体/关系抽取」：`ingestFactsIntoGraphWithLlm()` 启发式保底 + LLM 增强，失败 `llm_fallback`；`DW1_GRAPH_LLM=true` 可在 `qa:server` 启用。
 
 ## 已完成决策
 
@@ -16,18 +16,19 @@
 
 ## 当前实现要点
 
-- 记忆问答 / 受控补搜 / 轻量向量 / 审阅面板 / `qa:server` / 文件 GraphRAG。
+- 记忆问答 / 受控补搜 / 轻量向量 / 审阅面板 / `qa:server` / 文件 GraphRAG / LLM 图谱抽取。
 - 导出审阅：`data/dw1-qa-review.html`（可配 `DW1_QA_REVIEW_FILE`）。
 - 图谱文件：`data/dw1-qa-server-graph.json` / `data/dw1-graph-smoke.json`。
+- 审阅 Q&A 快照含引用筛选 + 图谱命中筛选。
 
 ## 验证结果
 
-- `npm test`：64/64 全绿。
-- `smoke:dw1-graph`：entities=6，relations=13，conflict=1。
-- 真实受控补搜与 `qa:server` 此前已验证。
+- `npm test`：70/70 全绿。
+- `npm run smoke:dw1-review`：Memory Q&A graph hits=2，含「图谱命中」区块。
+- `DW1_GRAPH_LLM_SMOKE=true npm run smoke:dw1-graph-llm`：此前 method=`mixed` 已验证。
 
 ## 当前开放问题
 
 - 尚未接入生产级向量库 / Neo4j。
-- 图谱抽取仍为启发式，未接 LLM 实体关系抽取。
 - 正式 React/Shadcn UI 仍暂缓。
+- 可选：为当前分支做增量 commit。

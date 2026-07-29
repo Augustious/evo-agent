@@ -199,6 +199,7 @@ export interface MemoryAnswer {
   citations: MemoryAnswerCitation[];
   suggestedLearningQueries: string[];
   retrievedCount: number;
+  graphEvidence: RetrievedGraphEvidence[];
   generatedAt: string;
 }
 

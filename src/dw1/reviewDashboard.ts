@@ -13,6 +13,7 @@ import type {
   NewsReport,
   NewsTask,
   NewsTaskStatus,
+  RetrievedGraphEvidence,
   RetrievedMemory,
   SourceDocument,
   SourceTier,
@@ -40,6 +41,15 @@ export interface ReviewMemoryQaResearchView {
   notes: string[];
 }
 
+export interface ReviewMemoryQaGraphHitView {
+  entityName: string;
+  entityType: string;
+  score: number;
+  description?: string;
+  relationSummary: string;
+  conflictEvidence?: string;
+}
+
 export interface ReviewMemoryQaSnapshot {
   question: string;
   knowledgeStatus: KnowledgeStatus;
@@ -49,6 +59,7 @@ export interface ReviewMemoryQaSnapshot {
   knowledgeGaps: string[];
   citations: ReviewMemoryQaCitationView[];
   suggestedLearningQueries: string[];
+  graphEvidence: ReviewMemoryQaGraphHitView[];
   research?: ReviewMemoryQaResearchView;
 }
 
@@ -123,7 +134,27 @@ export function toReviewMemoryQaSnapshot(
       sourceName: citation.sourceName
     })),
     suggestedLearningQueries: answer.suggestedLearningQueries,
+    graphEvidence: (answer.graphEvidence ?? []).map((hit) => toGraphHitView(hit)),
     research
+  };
+}
+
+function toGraphHitView(hit: RetrievedGraphEvidence): ReviewMemoryQaGraphHitView {
+  const relationSummary =
+    hit.relations.length === 0
+      ? "无直接关系边"
+      : hit.relations
+          .slice(0, 3)
+          .map((relation) => `${relation.type}${relation.status === "conflict" ? "(conflict)" : ""}`)
+          .join(", ");
+  const conflict = hit.relations.find((relation) => relation.status === "conflict");
+  return {
+    entityName: hit.entity.name,
+    entityType: hit.entity.type,
+    score: hit.score,
+    description: hit.entity.description,
+    relationSummary,
+    conflictEvidence: conflict?.evidence
   };
 }
 
@@ -205,7 +236,7 @@ export function renderReviewDashboardHtml(model: ReviewDashboardModel): string {
     .qa-answer { white-space: pre-wrap; line-height: 1.5; font-size: 14px; color: var(--text); background: #f8fafc; border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
     .qa-list { margin: 0; padding-left: 18px; color: var(--text); }
     .qa-list li { margin: 4px 0; }
-    .qa-toolbar { display: grid; gap: 12px; grid-template-columns: minmax(180px, 1fr) auto; margin: 12px 0; align-items: end; }
+    .qa-toolbar { display: grid; gap: 12px; grid-template-columns: minmax(160px, 1fr) minmax(160px, 1fr) auto; margin: 12px 0; align-items: end; }
     @media (max-width: 640px) { main { padding: 20px 12px; } table { font-size: 12px; } }
     @media (max-width: 780px) { .toolbar, .trend-toolbar, .qa-toolbar { grid-template-columns: 1fr; } }
   </style>
@@ -343,6 +374,7 @@ export function renderReviewDashboardHtml(model: ReviewDashboardModel): string {
     applySmokeFilter();
 
     const qaCitationFilter = document.querySelector('[data-qa-filter="citation"]');
+    const qaGraphFilter = document.querySelector('[data-qa-filter="graph"]');
     const qaResearchToggle = document.querySelector('[data-qa-toggle="research"]');
     const qaResearchPanel = document.querySelector('[data-qa-research]');
     function applyQaCitationFilter() {
@@ -351,7 +383,14 @@ export function renderReviewDashboardHtml(model: ReviewDashboardModel): string {
         row.hidden = !!(query && !(row.dataset.search || '').includes(query));
       });
     }
+    function applyQaGraphFilter() {
+      const query = qaGraphFilter ? qaGraphFilter.value.trim().toLowerCase() : '';
+      document.querySelectorAll('[data-qa-graph]').forEach((row) => {
+        row.hidden = !!(query && !(row.dataset.search || '').includes(query));
+      });
+    }
     if (qaCitationFilter) qaCitationFilter.addEventListener('input', applyQaCitationFilter);
+    if (qaGraphFilter) qaGraphFilter.addEventListener('input', applyQaGraphFilter);
     if (qaResearchToggle && qaResearchPanel) {
       qaResearchToggle.addEventListener('change', () => {
         qaResearchPanel.hidden = !qaResearchToggle.checked;
@@ -390,6 +429,15 @@ function memoryQaSection(memoryQa: ReviewMemoryQaSnapshot | undefined): string {
       return `<tr data-qa-citation data-search="${escapeHtml(searchable)}"><td><span class="tag">${escapeHtml(citation.kind)}</span></td><td>${citation.score.toFixed(2)}</td><td><details><summary>${escapeHtml(label)}</summary><p>${escapeHtml(citation.text)}</p>${link}</details></td></tr>`;
     })
     .join("");
+  const graphHits = (memoryQa.graphEvidence ?? [])
+    .map((hit) => {
+      const searchable = `${hit.entityName} ${hit.entityType} ${hit.relationSummary} ${hit.description ?? ""} ${hit.conflictEvidence ?? ""}`.toLowerCase();
+      const conflict = hit.conflictEvidence
+        ? `<p class="risk">冲突：${escapeHtml(hit.conflictEvidence)}</p>`
+        : "";
+      return `<tr data-qa-graph data-search="${escapeHtml(searchable)}"><td><span class="tag">${escapeHtml(hit.entityType)}</span></td><td>${hit.score.toFixed(2)}</td><td><details><summary>${escapeHtml(hit.entityName)}</summary><p>${escapeHtml(hit.description ?? "无描述")}</p><p>关系：${escapeHtml(hit.relationSummary)}</p>${conflict}</details></td></tr>`;
+    })
+    .join("");
 
   const research = memoryQa.research;
   const researchPanel = research
@@ -412,11 +460,12 @@ function memoryQaSection(memoryQa: ReviewMemoryQaSnapshot | undefined): string {
 
   return `<section class="card" aria-label="记忆问答">
     <h2>记忆问答 / 受控补搜</h2>
-    <p class="label">展示最近一次 CLI 生成的问答快照；面板内可筛选引用并展开补搜细节，不会在浏览器中实时调用搜索 API。</p>
+    <p class="label">展示最近一次 CLI 生成的问答快照；面板内可筛选引用与图谱命中，并展开补搜细节，不会在浏览器中实时调用搜索 API。</p>
     <div class="qa-meta">
       <span class="tag">status=${escapeHtml(memoryQa.knowledgeStatus)}</span>
       <span class="tag">confidence=${escapeHtml(memoryQa.confidence)}</span>
       <span class="tag">citations=${memoryQa.citations.length}</span>
+      <span class="tag">graphHits=${(memoryQa.graphEvidence ?? []).length}</span>
       ${research ? `<span class="tag">research=${research.performed ? "yes" : "no"}</span>` : ""}
     </div>
     <p><strong>问题：</strong>${escapeHtml(memoryQa.question || "（空问题）")}</p>
@@ -425,6 +474,10 @@ function memoryQaSection(memoryQa: ReviewMemoryQaSnapshot | undefined): string {
       <label>
         <span class="label">筛选引用</span>
         <input data-qa-filter="citation" type="search" placeholder="按引用文本/来源筛选..." aria-label="筛选记忆问答引用">
+      </label>
+      <label>
+        <span class="label">筛选图谱命中</span>
+        <input data-qa-filter="graph" type="search" placeholder="按实体/关系筛选..." aria-label="筛选图谱命中">
       </label>
       ${
         research
@@ -440,6 +493,8 @@ function memoryQaSection(memoryQa: ReviewMemoryQaSnapshot | undefined): string {
     ${suggestions}
     <h3>引用</h3>
     <table><thead><tr><th>类型</th><th>得分</th><th>内容</th></tr></thead><tbody>${citations || emptyRow(3)}</tbody></table>
+    <h3>图谱命中</h3>
+    <table><thead><tr><th>类型</th><th>得分</th><th>实体</th></tr></thead><tbody>${graphHits || emptyRow(3)}</tbody></table>
     ${researchPanel}
   </section>`;
 }
