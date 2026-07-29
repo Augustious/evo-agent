@@ -1,0 +1,37 @@
+{
+  "name": "evo-agent",
+  "version": "1.0.0",
+  "description": "Self-evolving multi-agent system prototype with DW-1 financial news expert.",
+  "type": "module",
+  "main": "dist/src/dw1/index.js",
+  "types": "dist/src/dw1/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "smoke:dw1-llm-pipeline": "npm run build && node scripts/dw1-llm-pipeline-smoke.mjs",
+    "smoke:dw1-llm": "npm run build && node scripts/dw1-llm-smoke.mjs",
+    "smoke:dw1-context-optimizer": "npm run build && node scripts/dw1-context-optimizer-smoke.mjs",
+    "smoke:dw1-memory": "npm run build && node scripts/dw1-memory-smoke.mjs",
+    "smoke:dw1-memory-qa": "npm run build && node scripts/dw1-memory-qa-smoke.mjs",
+    "smoke:dw1-embeddings": "npm run build && node scripts/dw1-embeddings-smoke.mjs",
+    "smoke:dw1-memory-research": "npm run build && node scripts/dw1-memory-research-smoke.mjs",
+    "smoke:dw1-memory-research:real": "npm run build && node scripts/dw1-memory-research-real-smoke.mjs",
+    "qa:server": "npm run build && node scripts/dw1-qa-server.mjs",
+    "smoke:dw1-graph": "npm run build && node scripts/dw1-graph-smoke.mjs",
+    "smoke:dw1-real:expanded": "npm run build && node scripts/dw1-real-expanded-smoke.mjs",
+    "smoke:dw1-real:batch": "npm run build && node scripts/dw1-real-batch-smoke.mjs",
+    "smoke:dw1-review": "npm run build && node scripts/dw1-review-smoke.mjs",
+    "smoke:dw1-real": "npm run build && node scripts/dw1-real-smoke.mjs",
+    "test": "npm run build && node --test \"dist/tests/**/*.test.js\""
+  },
+  "keywords": [
+    "agent",
+    "rag",
+    "financial-news"
+  ],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@types/node": "^26.1.2",
+    "typescript": "^7.0.2"
+  }
+}
