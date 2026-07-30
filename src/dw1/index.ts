@@ -13,7 +13,15 @@ export { FileRagStore, InMemoryRagStore } from "./memory.js";
 export { answerFromMemory, answerFromMemorySemantic } from "./memoryQa.js";
 export { answerWithControlledResearch } from "./memoryResearch.js";
 export { FileGraphStore, InMemoryGraphStore } from "./graphStore.js";
+export { openGraphStoreFromEnv } from "./graphStoreFactory.js";
+export type { GraphBackendKind, GraphStoreOpenResult } from "./graphStoreFactory.js";
+export { Neo4jGraphStore } from "./neo4jGraphStore.js";
+export type { Neo4jGraphStoreOptions } from "./neo4jGraphStore.js";
 export { ingestFactsIntoGraph } from "./graphExtraction.js";
+export { runDw1GrowthCycle } from "./growthLoop.js";
+export type { Dw1GrowthLoopInput, PersistableGraph, PersistableMemory } from "./growthLoop.js";
+export { reviewFactsForIngest, reviewFactsForIngestWithOptionalLlm, summarizeReviewReport } from "./reviewer.js";
+export type { FactReviewResult, IngestReviewReport, ReviewDecision } from "./reviewer.js";
 export {
   applyGraphCandidatesToStore,
   extractGraphCandidatesWithLlm,

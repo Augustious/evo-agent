@@ -1,5 +1,5 @@
 import type { EmbeddingClient } from "./embeddings.js";
-import { extractFactsFromSources } from "./factVerification.js";
+import { extractFactsFromSources, verifyFacts } from "./factVerification.js";
 import {
   answerFromMemory,
   answerFromMemorySemantic,
@@ -8,6 +8,7 @@ import {
   type MemoryRetriever
 } from "./memoryQa.js";
 import { selectSourcesForLlm } from "./pageQuality.js";
+import { reviewFactsForIngest, summarizeReviewReport } from "./reviewer.js";
 import { collectSources } from "./sourcePipeline.js";
 import type {
   ExtractedFact,
@@ -144,13 +145,19 @@ export async function answerWithControlledResearch(
           }
 
           const facts = extractFactsFromSources(accepted);
-          input.memory.addMany(accepted, facts);
+          const verificationResults = verifyFacts(facts);
+          const review = reviewFactsForIngest({
+            facts,
+            sources: accepted,
+            verificationResults
+          });
+          input.memory.addMany(accepted, review.accepted);
           knownSources.push(...accepted);
           newSources.push(...accepted);
-          newFacts.push(...facts);
+          newFacts.push(...review.accepted);
           researchRounds = round;
           researchNotes.push(
-            `第 ${round} 轮补搜：queries=${queries.length}, sources=${accepted.length}, facts=${facts.length}。`
+            `第 ${round} 轮补搜：queries=${queries.length}, sources=${accepted.length}, facts=${facts.length}, ${summarizeReviewReport(review).join(", ")}。`
           );
 
           latest = await answerMemoryFirst({

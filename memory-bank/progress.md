@@ -111,11 +111,10 @@
 
 ### 当前项目状态
 
-- 项目已从纯文档阶段进入可测试核心库阶段。
-- DW-1 已具备单 Agent MVP 核心领域能力，并补齐「基于记忆的问答」闭环缺口。
-- 当前已实现真实搜索 API 与网页解析适配器，并使用 Tavily 完成外网冒烟测试。
-- 当前已接入本地 Ollama LLM adapter，并完成真实 LLM 冒烟测试。
-- 当前已接入文件型持久化记忆层、记忆优先问答，以及零依赖交互式静态 HTML 审阅面板；仍未接入向量数据库、图数据库或正式 React UI。
+- Phase 1 MVP 最小闭环已完成；**Phase 2A/2B/2C 主路径已落地**。
+- DW-1：记忆问答、受控补搜、File/Neo4j Graph、Reviewer、Observatory、可调度 GrowthLoop。
+- Tavily 真实成长已验证；`npm test` 79/79。
+- 下一步：Neo4j 真实部署冒烟（可选）或进入 **Phase 3 平台化**。
 
 ### 已完成（续：轻量向量检索）
 
@@ -184,18 +183,118 @@
 - 静态审阅面板新增「图谱命中」表与 `data-qa-filter="graph"` 筛选。
 - `smoke:dw1-review` 接入 `InMemoryGraphStore`，验证 graphHits=2。
 - `qa:server` 的 `toReviewMemoryQaSnapshot(lastAnswer)` 自动带上图谱命中。
+- 已提交：`d4cecd6`（分支 `cursor/dw1-memory-qa-graphrag`）。
+
+### 已完成（续：Phase 2 文档对齐）
+
+- 审阅 `projectBrief.md`：确认 Phase 1 最小闭环已达成，方向未偏离「自进化平台」；过时决策（React 暂缓、Neo4j 后置）已纠正。
+- 重写阶段目标：Phase 1 完成 / Phase 2 近期 / Phase 3 平台化 / Phase 4 自治协作。
+- 用户确认：UI = Vite + React；优先级 = 2A Observatory → 2C DW-1 学习循环 → 2B Neo4j/审核质检。
+- 同步更新：`activeContext.md`、`productContext.md`、`systemPatterns.md`、`techContext.md`、本文件。
+
+### 已完成（续：Phase 2A 成长观察台）
+
+- 新增 `src/platform/`：平台只读成长快照类型与组装逻辑（不绑定财经语义）。
+- 新增 DW-1 观察适配：`listRegisteredAgentSummaries` / `getDw1AgentDetail`。
+- 扩展 `qa:server`：`GET /api/agents`、`GET /api/agents/:id`，CORS 支持 Observatory。
+- 新增 `apps/observatory`（Vite + React + React Router）：Agent 列表、详情、成长指标、时间线、有效输出。
+- 根脚本：`dev:observatory` / `build:observatory`。
+- 验证：`npm test` 73/73；观察台 production build 通过；API 读取现有 memory/graph/smoke history 成功。
+
+### 已完成（续：Phase 2C DW-1 自我学习循环）
+
+- 新增 `src/dw1/growthLoop.ts`：`runDw1GrowthCycle()`（任务规划 → 有限轮探索 → 记忆/图谱入库 → 报道）。
+- 新增 `src/platform/growthLoopTypes.ts` / `growthRunStore.ts`：成长运行记录与落盘。
+- 扩展观察快照：时间线/输出/焦点纳入 growth runs；Agent 状态可显示 `learning`。
+- API：`POST /api/agents/dw-1/growth/runs`、`GET /api/agents/dw-1/growth/runs`。
+- Observatory：详情页可启动成长循环，展示轮次增量与报告。
+- 验证：`npm test` 75/75；`build:observatory` 通过。
+
+### 已完成（续：Phase 2B Neo4j / 审核质检）
+
+- 新增 `src/dw1/reviewer.ts`：入库前规则质检（reject / flag / pass）。
+- 成长循环、受控补搜、qa:server 图谱写入前接入 Reviewer。
+- 新增 `Neo4jGraphStore`（neo4j-driver）与 `openGraphStoreFromEnv()`；失败自动 File fallback。
+- 依赖：`neo4j-driver`；`.env.example` 增加 `DW1_GRAPH_BACKEND` / `NEO4J_*`。
+- 验证：`npm test` 79/79；Tavily 真实成长循环此前已通过。
+
+### 已完成（续：Docker Neo4j 真实冒烟）
+
+- 新增 `docker-compose.neo4j.yml`（neo4j:5-community，端口 7474/7687）。
+- 新增 `smoke:dw1-neo4j`：写实体/关系、冲突保留、retrieve、重开读回。
+- 结果：**PASSED**（entities=2, relations=2, conflict preserved, retrieve hits=2）。
+- 工厂 `DW1_GRAPH_BACKEND=neo4j` 可成功打开 neo4j 后端。
+
+### Phase 2 状态
+
+- 2A Observatory ✅
+- 2C GrowthLoop ✅（含 Tavily 真实成长）
+- 2B Neo4j 适配 + Reviewer ✅（含 Docker 真实连通冒烟）
 
 ### 下一步建议
 
-1. 可选：提交当前分支增量 commit。
-2. 后续再评估 Neo4j；当前 FileGraphStore 足够 MVP。
-3. 继续暂缓 React/Shadcn。
+1. Phase 3：Agent Registry、独立 LLM 绑定、第二垂直 Agent。
+2. 工程可选：push / 开 PR；成长 POST 改为异步。
+3. 可选：LLM 审核通道增强；ANN 向量库评估。
 
 ### 技术债与风险
 
 - 官方站点正文抽取已有明显改善，但仍需要跨站点样本集验证。
 - 来源排序已有时效性和社交降权，但仍应在更大真实样本集上校准权重。
 - 本地确定性向量适合离线测试，真实释义召回应使用 `DW1_EMBEDDING_PROVIDER=ollama`。
-- `FileRagStore` / `FileGraphStore` 适合 MVP；规模上来后需 ANN / 图数据库。
-- LLM 图谱抽取依赖本地/兼容模型可用性；失败时回退启发式。
+- Neo4j 适配器已就绪，但默认仍 File；生产需明确部署与备份策略。
+- Reviewer 当前为规则质检；LLM 审核角色可继续增强。
 - 真实补搜默认依赖搜索 snippet/raw，质量低于整页解析路径。
+- 成长循环 POST 当前同步等待完成；长任务可后续改为异步 + 轮询。
+- ANN 向量库仍未接入，规模上来后再评估。
+
+### 已完成（续：Phase 3 LLM 绑定 + 异步成长）
+
+- `createLlmClientFromBinding()`：按 Agent Registry 的 provider/model/baseUrl/apiKeyEnv 解析 LLM。
+- GrowthLoop 支持注入 LLM 做启发式+LLM 事实合并；run 记录写入 `llm` 元数据。
+- 成长 API 改为异步：POST 返回 202/`running`，后台执行并 upsert；新增 GET `/growth/runs/:runId`。
+- Observatory 提交后轮询至 completed/failed。
+- 验证：HTTP 202 → poll completed（macro-1 记忆 21→49）；`npm test` 83/83。
+
+### 已完成（续：Phase 4 自治与协作）
+
+- **4D 能力分级**：`assertCapabilityAllowed`；允许 read/search/learn/collaborate；硬拒 publish/trade/external_write。
+- **4A 协作**：`runCollaborationJob`（证据 + 背景 Agent → 合成简报）；API `GET/POST /api/collaboration/jobs`（202 异步）；成长 run 落盘。
+- **4B 有限自治**：`planAutonomyTick` + `GET/POST /api/autonomy` + `POST /api/autonomy/tick`（可 force）。
+- **4C 审核队列**：成长 flagged → `needs_review`；可选 LLM 仅 escalate；`GET/POST /api/review-queue`。
+- Observatory 首页 `Phase4Panel`：协作 / 自治 / 审核队列。
+- 验证：`npm test` **87/87**；`build:observatory` 通过。
+
+### 已完成（续：Workspace / Growth Lab 双表面）
+
+- 顶栏「使用 | 成长」；默认 `/workspace`。
+- Agent 名片/选择条：场景句、问一下 / 看成长证明。
+- `POST /api/agents/:id/ask`、`GET /api/workspace/catalog`。
+- 成长证明：`GET/POST /api/agents/:id/growth-proof`（baseline / compare，5 道固定验收题）。
+- `npm run smoke:workspace-ux`：学习后评测题明显改善（improvedQuestions=4）。
+- 验证：`npm test` **91/91**；observatory build 通过。
+
+### 已完成（续：UI 视觉收口）
+
+- Workspace：左栏 Agent 选择 + 大问答区；字体 Fraunces / Manrope。
+- Lab：内容柱 `max-width: 880` 居中；协作窄卡（证据/背景配对槽）+ 结果限高；自治\|审核双列。
+- Lab 详情：成长图谱（雷达）+ 知识图谱 SVG（`GET /api/agents/:id/graph`）。
+- Judgment Memory + 定时 autonomy scheduler + `autoReviewMode` 双通道审核（此前 Phase 4 增强）。
+
+### Phase 状态总览
+
+- Phase 1 MVP ✅ · Phase 2A/2B/2C ✅ · Phase 3 Registry/LLM/异步成长 ✅ · Phase 4 协作/自治/审核 ✅
+- 产品双表面 Workspace / Growth Lab ✅
+
+### 下一步建议
+
+1. 真实搜索下端到端验证协作、autonomy tick 与成长对比。
+2. push / 开 PR。
+3. 可选：Workspace「写一版」报道；每 Agent Neo4j 命名空间；ANN。
+
+### 技术债与风险
+
+- 官方站点正文抽取与来源排序仍需更大真实样本集校准。
+- Neo4j 默认未开；多 Agent 尚未独立 Neo4j 命名空间。
+- 协作合成简报仍为模板拼接；ANN 未接入。
+- Lab/Workspace UI 已收口，但真实流量下的视觉与性能仍待验收。

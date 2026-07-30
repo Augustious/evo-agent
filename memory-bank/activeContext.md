@@ -1,34 +1,43 @@
 # Active Context
 
-## 当前任务
+## 当前阶段
 
-已完成「审阅面板展示图谱命中」：`ReviewMemoryQaSnapshot.graphEvidence` + 面板「图谱命中」表与筛选；`smoke:dw1-review` 验证 graphHits=2。
+**双表面产品体验已落地并完成 UI 收口**：Workspace（使用）+ Growth Lab（成长/运维）。
 
-此前已完成「LLM 实体/关系抽取」：`ingestFactsIntoGraphWithLlm()` 启发式保底 + LLM 增强，失败 `llm_fallback`；`DW1_GRAPH_LLM=true` 可在 `qa:server` 启用。
+Phase 1–4 主路径均已完成；当前焦点是可观察成长 + 可消费问答，功能迭代待用户下一轮定方向。
 
-## 已完成决策
+## 用户路径
 
-- 首个垂直 Agent 确认为 Dreamwest-One，简称 DW-1。
-- MVP 先单 Agent 闭环；完整 Neo4j/多 Agent 仍后置。
-- GraphRAG 首版采用零依赖文件图谱，不做复杂可视化。
-- 本地基座模型规范名：`batiai/gemma4-26b:iq4`。
-- React/Shadcn 暂缓。
+| 路由 | 用途 |
+|------|------|
+| `/workspace` | 左栏选 Agent + 记忆优先问答（主 CTA） |
+| `/lab` | 内容柱 880px：Agent 列表 → 协作窄卡 → 自治\|审核双列 |
+| `/lab/agents/:id` | 成长图谱、知识图谱、成长证明、学习循环 |
 
-## 当前实现要点
+## 关键能力（已落地）
 
-- 记忆问答 / 受控补搜 / 轻量向量 / 审阅面板 / `qa:server` / 文件 GraphRAG / LLM 图谱抽取。
-- 导出审阅：`data/dw1-qa-review.html`（可配 `DW1_QA_REVIEW_FILE`）。
-- 图谱文件：`data/dw1-qa-server-graph.json` / `data/dw1-graph-smoke.json`。
-- 审阅 Q&A 快照含引用筛选 + 图谱命中筛选。
+- 平台：Registry（dw-1 / macro-1）、异步 GrowthLoop、LLM 绑定、能力分级
+- 协作 / 定时自治 / 双通道审核（human + autonomy）+ Judgment Memory
+- Workspace：`GET /api/workspace/catalog`、`POST /api/agents/:id/ask`
+- 成长证明：`GET/POST /api/agents/:id/growth-proof`（5 道固定验收题）
+- 知识图谱：`GET /api/agents/:id/graph` + SVG 环形可视化
+- UI：Fraunces + Manrope；Lab 协作区限宽对齐，结果限高滚动
 
-## 验证结果
+## 验证基线
 
-- `npm test`：70/70 全绿。
-- `npm run smoke:dw1-review`：Memory Q&A graph hits=2，含「图谱命中」区块。
-- `DW1_GRAPH_LLM_SMOKE=true npm run smoke:dw1-graph-llm`：此前 method=`mixed` 已验证。
+- `npm test` 91/91
+- `npm run build:observatory` 通过
+- `npm run smoke:workspace-ux` PASS（improvedQuestions=4）
 
-## 当前开放问题
+## 运行
 
-- 尚未接入生产级向量库 / Neo4j。
-- 正式 React/Shadcn UI 仍暂缓。
-- 可选：为当前分支做增量 commit。
+```bash
+npm run qa:server          # 127.0.0.1:8787
+npm run dev:observatory    # 127.0.0.1:5173 → 默认 /workspace
+```
+
+## 下一步（待定）
+
+1. 真实 Tavily 端到端再验协作 / 自治 / 成长对比
+2. push / 开 PR
+3. Workspace「写一版」报道 CTA；ANN / 每 Agent Neo4j 命名空间
