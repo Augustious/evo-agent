@@ -51,6 +51,10 @@ export interface AskResult {
   learning: boolean;
   memoryChunks: number;
   graphEntities: number;
+  llm?: {
+    provider: string;
+    model: string;
+  };
 }
 
 export interface GrowthProofComparison {
@@ -73,6 +77,12 @@ export interface GrowthProofComparison {
   note: string;
 }
 
+export interface EvalQuestion {
+  id: string;
+  question: string;
+  tag: string;
+}
+
 export interface GrowthProofState {
   agentId: string;
   baseline?: {
@@ -91,6 +101,11 @@ export interface GrowthProofState {
     humanOverrides: number;
   };
   updatedAt: string;
+}
+
+export interface GrowthProofResponse {
+  proof: GrowthProofState | null;
+  evalSuite: EvalQuestion[];
 }
 
 async function readError(response: Response): Promise<string> {
@@ -122,23 +137,29 @@ export async function askAgent(
   return response.json() as Promise<AskResult>;
 }
 
-export async function fetchGrowthProof(agentId: string): Promise<GrowthProofState | null> {
+export async function fetchGrowthProof(agentId: string): Promise<GrowthProofResponse> {
   const response = await fetch(`/api/agents/${encodeURIComponent(agentId)}/growth-proof`);
   if (!response.ok) throw new Error(await readError(response));
-  const data = (await response.json()) as { proof: GrowthProofState | null };
-  return data.proof;
+  const data = (await response.json()) as {
+    proof: GrowthProofState | null;
+    evalSuite?: EvalQuestion[];
+  };
+  return { proof: data.proof, evalSuite: data.evalSuite ?? [] };
 }
 
 export async function runGrowthProof(
   agentId: string,
   action: "baseline" | "compare"
-): Promise<GrowthProofState> {
+): Promise<{ proof: GrowthProofState; evalSuite: EvalQuestion[] }> {
   const response = await fetch(`/api/agents/${encodeURIComponent(agentId)}/growth-proof`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action })
   });
   if (!response.ok) throw new Error(await readError(response));
-  const data = (await response.json()) as { proof: GrowthProofState };
-  return data.proof;
+  const data = (await response.json()) as {
+    proof: GrowthProofState;
+    evalSuite?: EvalQuestion[];
+  };
+  return { proof: data.proof, evalSuite: data.evalSuite ?? [] };
 }

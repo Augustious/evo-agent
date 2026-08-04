@@ -2,42 +2,39 @@
 
 ## 当前阶段
 
-**双表面产品体验已落地并完成 UI 收口**：Workspace（使用）+ Growth Lab（成长/运维）。
+**价值闭环 VC-5～VC-9 主路径已完成。**  
+刚完成一轮 **Design Director 角色升级 + `/lab` 信息架构改版**（功能冻结前的体验纠偏）。
 
-Phase 1–4 主路径均已完成；当前焦点是可观察成长 + 可消费问答，功能迭代待用户下一轮定方向。
+核心战略：平台卖 **Agent 认知资产的成长与证明**；LLM = 可替换算力（BYO）；成果可导出带走。
 
-## 用户路径
+## 设计决策（本次）
 
-| 路由 | 用途 |
-|------|------|
-| `/workspace` | 左栏选 Agent + 记忆优先问答（主 CTA） |
-| `/lab` | 内容柱 880px：Agent 列表 → 协作窄卡 → 自治\|审核双列 |
-| `/lab/agents/:id` | 成长图谱、知识图谱、成长证明、学习循环 |
+- 设计角色升级为 **Design Director**：先 JTBD / IA，再视觉；有权否决「模块平铺」。
+- `/lab`：**Primary ≠ Widest**——名册是 ~320px 选择轨；宽面是编排/创建工作面（借鉴 Linear/邮件左选右做）。
+- 审核长文本：2 行截断 +「展开全文」；编排栏内部滚动，禁止冲出容器。
+- 页面宽度贴近 shell（~1680），去掉无意义大留白。
+- 详情概览压缩为状态/课程/下一步条；证明等进 Tab。
 
-## 关键能力（已落地）
+## 价值闭环路线图
 
-- 平台：Registry（dw-1 / macro-1）、异步 GrowthLoop、LLM 绑定、能力分级
-- 协作 / 定时自治 / 双通道审核（human + autonomy）+ Judgment Memory
-- Workspace：`GET /api/workspace/catalog`、`POST /api/agents/:id/ask`
-- 成长证明：`GET/POST /api/agents/:id/growth-proof`（5 道固定验收题）
-- 知识图谱：`GET /api/agents/:id/graph` + SVG 环形可视化
-- UI：Fraunces + Manrope；Lab 协作区限宽对齐，结果限高滚动
+| 阶段 | 主题 | 状态 |
+|------|------|------|
+| **VC-5** | 叙事与资产边界 | ✅ |
+| **VC-6** | 每 Agent 任务证明 | ✅ |
+| **VC-7** | Growth Charter | ✅ |
+| **VC-8** | 课程驱动 GrowthLoop + BYO LLM | ✅ |
+| **VC-9** | Bundle + 跨模型验证 | ✅ |
+| **UX** | Design Director + Lab IA | ✅（本轮） |
 
-## 验证基线
+## 可选后续
 
-- `npm test` 91/91
-- `npm run build:observatory` 通过
-- `npm run smoke:workspace-ux` PASS（improvedQuestions=4）
+1. 浏览器视觉走查 Lab（Mobile / Desktop）  
+2. 真实搜索端到端再验协作 / 自治 / Bundle  
+3. push / 开 PR  
 
 ## 运行
 
 ```bash
-npm run qa:server          # 127.0.0.1:8787
-npm run dev:observatory    # 127.0.0.1:5173 → 默认 /workspace
+npm run qa:server
+npm run dev:observatory
 ```
-
-## 下一步（待定）
-
-1. 真实 Tavily 端到端再验协作 / 自治 / 成长对比
-2. push / 开 PR
-3. Workspace「写一版」报道 CTA；ANN / 每 Agent Neo4j 命名空间

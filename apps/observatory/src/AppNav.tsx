@@ -8,8 +8,8 @@ export function AppNav({ mode }: { mode: "workspace" | "lab" }) {
         <h1>{mode === "workspace" ? "使用台" : "成长台"}</h1>
         <p>
           {mode === "workspace"
-            ? "先选 Agent，再提问。答案带来源与图谱证据。"
-            : "验证成长、协作编排、自治与审核。运维只在这里。"}
+            ? "用 Agent 已沉淀的认知资产提问；模型只是可替换算力。"
+            : "培养与证明 Agent 认知资产。"}
         </p>
       </div>
       <nav className="surface-nav" aria-label="主表面切换">

@@ -132,7 +132,8 @@ async function runParticipant(input: {
   const beforeEntities = input.runtime.graph.listEntities().length;
 
   const run = await runDw1GrowthCycle({
-    agentId: input.runtime.record.id,
+    charter: input.runtime.record.charter,
+    growthKind: input.runtime.record.growthKind,    agentId: input.runtime.record.id,
     topic: input.topic,
     region: input.region,
     memory: input.runtime.memory,

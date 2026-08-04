@@ -16,6 +16,8 @@ export interface GrowthRoundRecord {
   startedAt: string;
   finishedAt: string;
   error?: string;
+  /** VC-8: curriculum item advanced by this round, when planned from Charter. */
+  curriculumItemId?: string;
 }
 
 export interface GrowthRunRecord {
@@ -29,6 +31,12 @@ export interface GrowthRunRecord {
   rounds: GrowthRoundRecord[];
   initialMetrics: GrowthMetrics;
   finalMetrics: GrowthMetrics;
+  /** VC-8 planning metadata */
+  learningPlan?: {
+    strategy: "news_research" | "general_research";
+    source: "curriculum" | "news_fallback" | "general_fallback";
+    focusCurriculumIds: string[];
+  };
   llm?: {
     provider: string;
     model: string;

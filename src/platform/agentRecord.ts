@@ -1,6 +1,8 @@
+import type { GrowthCharter } from "./growthCharter.js";
+import type { EvalQuestion } from "./growthProof.js";
 import type { AgentRuntimeStatus } from "./types.js";
 
-export type AgentGrowthKind = "news_research";
+export type AgentGrowthKind = "news_research" | "general_research";
 
 export type AgentLlmProvider = "env_default" | "ollama" | "openai_compatible";
 
@@ -22,6 +24,10 @@ export interface AgentRecord {
   forbiddenActions: string[];
   reportingPrinciples: string[];
   learningGoals: string[];
+  /** Per-agent acceptance questions for Task Delta growth proof (VC-6). */
+  evalSuite: EvalQuestion[];
+  /** Executable growth charter compiled from definition (VC-7). */
+  charter: GrowthCharter;
   growthKind: AgentGrowthKind;
   llm: AgentLlmBinding;
   memoryFile: string;
@@ -41,6 +47,10 @@ export interface CreateAgentInput {
   forbiddenActions?: string[];
   reportingPrinciples?: string[];
   learningGoals?: string[];
+  evalSuite?: EvalQuestion[];
+  charter?: GrowthCharter;
+  /** UI/API must set true after user reviews the drafted charter. */
+  charterConfirmed?: boolean;
   growthKind?: AgentGrowthKind;
   llm?: AgentLlmBinding;
 }

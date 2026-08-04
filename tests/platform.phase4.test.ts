@@ -20,8 +20,21 @@ import {
 import { InMemoryGraphStore } from "../src/dw1/graphStore.js";
 import { InMemoryRagStore } from "../src/dw1/memory.js";
 import type { AgentRecord } from "../src/platform/agentRecord.js";
+import { compileGrowthCharter, confirmGrowthCharter } from "../src/platform/growthCharter.js";
 
 function sampleAgent(id: string, name: string): AgentRecord {
+  const learningGoals = [`Learn about ${name}`];
+  const evalSuite = [{ id: "goal-1", question: `Learn about ${name}`, tag: "learning-goal" }];
+  const charter = confirmGrowthCharter(
+    compileGrowthCharter({
+      agentId: id,
+      domain: "test",
+      persona: "tester",
+      learningGoals,
+      evalSuite,
+      compiledFrom: "seed"
+    })
+  );
   return {
     id,
     name,
@@ -31,7 +44,9 @@ function sampleAgent(id: string, name: string): AgentRecord {
     boundaries: [],
     forbiddenActions: [],
     reportingPrinciples: [],
-    learningGoals: [`Learn about ${name}`],
+    learningGoals,
+    evalSuite,
+    charter,
     growthKind: "news_research",
     llm: { provider: "env_default" },
     memoryFile: `data/test-${id}-memory.json`,

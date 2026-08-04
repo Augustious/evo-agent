@@ -17,9 +17,52 @@ export { getDw1AgentDetail, listDw1AgentSummary, listRegisteredAgentSummaries } 
 export type { Dw1ObservatoryStores } from "./dw1Observatory.js";
 export { FileAgentRegistry } from "./agentRegistry.js";
 export { buildDefaultAgentSeeds } from "./seedAgents.js";
+export {
+  advanceCurriculumAfterRun,
+  charterFromLegacyAgent,
+  compileGrowthCharter,
+  confirmGrowthCharter,
+  learningGoalsFromCharter,
+  normalizeCharter,
+  summarizeCharterProgress
+} from "./growthCharter.js";
+export type {
+  CharterStrategyHints,
+  CurriculumItem,
+  CurriculumItemStatus,
+  CompileGrowthCharterInput,
+  GrowthCharter
+} from "./growthCharter.js";
 export { listAgentSummaries, loadAgentDetail, loadAgentSummary } from "./agentObservatory.js";
-export { createLlmClientFromBinding } from "./llmBinding.js";
-export type { ResolvedLlmClient } from "./llmBinding.js";
+export { createLlmClientFromBinding, probeLlmBinding } from "./llmBinding.js";
+export type { LlmProbeResult, ResolvedLlmClient } from "./llmBinding.js";
+export {
+  planLearningTasks,
+  resolveGrowthTopic
+} from "./planLearningTasks.js";
+export type {
+  LearningPlan,
+  LearningStrategy,
+  PlannedLearningTask
+} from "./planLearningTasks.js";
+export {
+  AGENT_BUNDLE_VERSION,
+  assertAssetIndependentOfCompute,
+  buildAgentBundle,
+  loadOptionalGrowthProof,
+  parseAgentBundle,
+  readBundleFile,
+  toCreateInputFromBundle,
+  writeBundleFile,
+  writeGraphFile,
+  writeMemoryFile
+} from "./agentBundle.js";
+export type {
+  AgentBundle,
+  AgentBundleManifest,
+  ExportAgentBundleInput,
+  ImportAgentBundleResult
+} from "./agentBundle.js";
 export {
   assertCapabilityAllowed,
   DEFAULT_ALLOWED_CAPABILITIES,
@@ -78,8 +121,11 @@ export { buildAgentCatalogCard } from "./agentCatalog.js";
 export type { AgentCatalogCard } from "./agentCatalog.js";
 export {
   DEFAULT_EVAL_QUESTIONS,
+  MACRO_EVAL_QUESTIONS,
+  buildEvalSuiteFromGoals,
   compareProofSnapshots,
   readGrowthProofState,
+  resolveEvalSuite,
   snapshotFromMemoryAnswers,
   writeGrowthProofState
 } from "./growthProof.js";

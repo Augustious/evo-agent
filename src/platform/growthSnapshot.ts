@@ -1,3 +1,5 @@
+import type { AgentLlmBinding } from "./agentRecord.js";
+import type { GrowthCharter } from "./growthCharter.js";
 import type {
   AgentDetail,
   AgentOutputSummary,
@@ -40,6 +42,9 @@ export interface AgentProfileLike {
   boundaries: string[];
   forbiddenActions: string[];
   reportingPrinciples: string[];
+  charter?: GrowthCharter;
+  learningGoals?: string[];
+  llm?: AgentLlmBinding;
 }
 
 export interface SmokeRunLike {
@@ -153,6 +158,8 @@ export function buildAgentDetail(input: BuildAgentDetailInput): AgentDetail {
     timeline: buildTimeline(input, growthRuns),
     recentOutputs: buildRecentOutputs(input, growthRuns),
     learningFocus: deriveLearningFocus(input, growthRuns),
+    charter: input.profile.charter,
+    llm: input.profile.llm,
     activeRunId: input.activeRunId,
     growthRuns: growthRuns.slice(0, 10)
   };
@@ -247,11 +254,17 @@ function buildRecentOutputs(input: BuildAgentDetailInput, growthRuns: GrowthRunR
 }
 
 function deriveLearningFocus(input: BuildAgentDetailInput, growthRuns: GrowthRunRecord[]): string[] {
+  const fromCharter = (input.profile.charter?.curriculum ?? [])
+    .filter((item) => item.status !== "done")
+    .sort((left, right) => left.priority - right.priority)
+    .map((item) => item.topic)
+    .filter(Boolean);
   const fromGrowth = growthRuns.map((run) => run.topic).filter(Boolean);
   const fromSmoke = (input.smokeHistory ?? [])
     .flatMap((run) => run.summaries.map((summary) => summary.topic))
     .filter(Boolean);
-  const unique = [...new Set([...fromGrowth, ...fromSmoke])];
+  const fromGoals = input.profile.learningGoals ?? [];
+  const unique = [...new Set([...fromCharter, ...fromGrowth, ...fromSmoke, ...fromGoals])];
   if (unique.length > 0) {
     return unique.slice(0, 6);
   }

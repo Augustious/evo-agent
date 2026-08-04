@@ -4,13 +4,14 @@ import type { FileGraphStore, InMemoryGraphStore } from "./graphStore.js";
 import { combineHeuristicAndLlmFacts, extractFactsFromSourcesWithLlm } from "./llmFactExtraction.js";
 import type { LlmClient } from "./llm.js";
 import type { WritableMemoryStore } from "./memoryResearch.js";
-import { createNewsTaskPlan } from "./planner.js";
 import { dreamwestOneProfile } from "./profile.js";
 import { generateNewsReport } from "./reporting.js";
 import { reviewFactsForIngestWithOptionalLlm, summarizeReviewReport } from "./reviewer.js";
 import { collectSources } from "./sourcePipeline.js";
 import type { ExtractedFact, NewsTask, SearchAdapter, SourceDocument } from "./types.js";
+import type { AgentGrowthKind } from "../platform/agentRecord.js";
 import { assertCapabilityAllowed } from "../platform/capabilities.js";
+import type { GrowthCharter } from "../platform/growthCharter.js";
 import { computeGrowthMetrics } from "../platform/growthSnapshot.js";
 import type {
   GrowthLoopOptions,
@@ -18,6 +19,10 @@ import type {
   GrowthRunRecord,
   StartGrowthRunInput
 } from "../platform/growthLoopTypes.js";
+import {
+  planLearningTasks,
+  type PlannedLearningTask
+} from "../platform/planLearningTasks.js";
 import type { Neo4jGraphStore } from "./neo4jGraphStore.js";
 
 const HARD_MAX_ROUNDS = 3;
@@ -41,6 +46,9 @@ export interface Dw1GrowthLoopInput extends StartGrowthRunInput {
   searchAdapter: SearchAdapter;
   knownSources?: SourceDocument[];
   knownFacts?: ExtractedFact[];
+  /** VC-7/8: when present, unfinished curriculum drives task planning. */
+  charter?: GrowthCharter | null;
+  growthKind?: AgentGrowthKind;
   llm?: {
     client: LlmClient;
     provider: string;
@@ -96,13 +104,19 @@ export async function runDw1GrowthCycle(input: Dw1GrowthLoopInput): Promise<Grow
   };
 
   try {
-    const plan = createNewsTaskPlan({
+    const learningPlan = planLearningTasks({
       topic,
       region: input.region,
-      timeRange: "latest",
-      reportType: "impact_analysis"
+      charter: input.charter,
+      growthKind: input.growthKind,
+      maxRounds: options.maxRounds
     });
-    const learningTasks = plan.filter((task) => task.id !== "dw1-task-report-draft").slice(0, options.maxRounds);
+    run.learningPlan = {
+      strategy: learningPlan.strategy,
+      source: learningPlan.source,
+      focusCurriculumIds: learningPlan.focusCurriculumIds
+    };
+    const learningTasks = learningPlan.tasks;
 
     for (const [index, task] of learningTasks.entries()) {
       if (Date.now() > deadline) {
@@ -165,7 +179,7 @@ export async function runDw1GrowthCycle(input: Dw1GrowthLoopInput): Promise<Grow
 
 async function executeLearningRound(input: {
   index: number;
-  task: NewsTask;
+  task: PlannedLearningTask;
   memory: PersistableMemory;
   graph: PersistableGraph;
   searchAdapter: SearchAdapter;
@@ -180,6 +194,7 @@ async function executeLearningRound(input: {
   const metricsBefore = snapshotMetrics(input.memory, input.graph);
   const notes: string[] = [];
   const queriesUsed = input.task.queries.slice(0, 2);
+  const curriculumItemId = input.task.curriculumItemId;
 
   try {
     if (Date.now() > input.deadline) {
@@ -195,7 +210,8 @@ async function executeLearningRound(input: {
         metricsAfter: metricsBefore,
         notes: ["skipped due to run timeout"],
         startedAt,
-        finishedAt: new Date().toISOString()
+        finishedAt: new Date().toISOString(),
+        curriculumItemId
       };
     }
 
@@ -271,7 +287,8 @@ async function executeLearningRound(input: {
       metricsAfter: snapshotMetrics(input.memory, input.graph),
       notes,
       startedAt,
-      finishedAt: new Date().toISOString()
+      finishedAt: new Date().toISOString(),
+      curriculumItemId
     };
   } catch (error) {
     return {
@@ -287,7 +304,8 @@ async function executeLearningRound(input: {
       notes,
       startedAt,
       finishedAt: new Date().toISOString(),
-      error: error instanceof Error ? error.message : String(error)
+      error: error instanceof Error ? error.message : String(error),
+      curriculumItemId
     };
   }
 }
@@ -311,7 +329,11 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, Math.trunc(value)));
 }
 
-function timeoutSkippedRound(index: number, task: NewsTask, metrics: ReturnType<typeof snapshotMetrics>): GrowthRoundRecord {
+function timeoutSkippedRound(
+  index: number,
+  task: PlannedLearningTask,
+  metrics: ReturnType<typeof snapshotMetrics>
+): GrowthRoundRecord {
   const now = new Date().toISOString();
   return {
     index,
@@ -325,6 +347,7 @@ function timeoutSkippedRound(index: number, task: NewsTask, metrics: ReturnType<
     metricsAfter: metrics,
     notes: ["skipped due to run timeout"],
     startedAt: now,
-    finishedAt: now
+    finishedAt: now,
+    curriculumItemId: task.curriculumItemId
   };
 }

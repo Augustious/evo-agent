@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 
 import type { AgentSummary } from "./api";
@@ -16,6 +16,8 @@ import {
   type ReviewQueueItem
 } from "./phase4Api";
 
+type OpsTab = "collab" | "autonomy" | "review";
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -27,10 +29,12 @@ export function Phase4Panel({ agents }: { agents: AgentSummary[] }) {
   const [recentResolved, setRecentResolved] = useState<ReviewQueueItem[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<OpsTab>("review");
   const [goal, setGoal] = useState("Asian equity reaction to latest Fed policy signal");
   const [region, setRegion] = useState("Asia");
   const [evidenceId, setEvidenceId] = useState(agents[0]?.id || "dw-1");
   const [contextId, setContextId] = useState(agents.find((a) => a.id !== agents[0]?.id)?.id || "macro-1");
+  const [tabSeeded, setTabSeeded] = useState(false);
 
   const reload = useCallback(async () => {
     const [state, collabJobs, items] = await Promise.all([
@@ -58,6 +62,25 @@ export function Phase4Panel({ agents }: { agents: AgentSummary[] }) {
       return agents.find((a) => a.id !== agents[0]?.id)?.id || agents[0]!.id;
     });
   }, [agents]);
+
+  useEffect(() => {
+    if (tabSeeded) return;
+    if (queue.length > 0) {
+      setTab("review");
+      setTabSeeded(true);
+    } else if (autonomy !== null) {
+      setTab("collab");
+      setTabSeeded(true);
+    }
+  }, [queue.length, autonomy, tabSeeded]);
+
+  const latestJob = jobs[0];
+  const autonomyLabel = useMemo(() => {
+    if (!autonomy) return "读取中…";
+    return autonomy.enabled
+      ? `已开启 · 每 ${autonomy.intervalMinutes} 分钟`
+      : "已关闭";
+  }, [autonomy]);
 
   async function onCollab(event: FormEvent) {
     event.preventDefault();
@@ -118,7 +141,7 @@ export function Phase4Panel({ agents }: { agents: AgentSummary[] }) {
 
   async function onTick(force: boolean) {
     setBusy(true);
-    setMessage(force ? "强制触发自治 tick…" : "触发自治 tick…");
+    setMessage(force ? "强制触发自治检查…" : "触发自治检查…");
     try {
       const result = await triggerAutonomyTick(force);
       setAutonomy(result.state);
@@ -152,98 +175,139 @@ export function Phase4Panel({ agents }: { agents: AgentSummary[] }) {
   const context = agents.find((a) => a.id === contextId);
 
   return (
-    <div className="lab-ops">
-      <section className="panel lab-card collab-card">
-        <header className="lab-card-head">
-          <div>
-            <p className="lab-kicker">Collaboration</p>
-            <h3>多 Agent 协作</h3>
-            <p className="muted">一次任务：证据采集 → 背景补全 → 合成简报</p>
-          </div>
-        </header>
+    <aside className="lab-ops" aria-label="运维编排">
+      <header className="lab-ops-head">
+        <h2 className="lab-section-title">编排</h2>
+      </header>
 
-        <form className="collab-compact" onSubmit={onCollab}>
-          <label className="lab-field">
-            <span>目标</span>
-            <input value={goal} onChange={(e) => setGoal(e.target.value)} required disabled={busy} />
-          </label>
-          <label className="lab-field">
-            <span>区域</span>
-            <input value={region} onChange={(e) => setRegion(e.target.value)} disabled={busy} placeholder="可选，如 Asia" />
-          </label>
+      <div className="lab-tabs" role="tablist" aria-label="编排类型">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "collab"}
+          className={tab === "collab" ? "lab-tab active" : "lab-tab"}
+          onClick={() => setTab("collab")}
+        >
+          协作
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "autonomy"}
+          className={tab === "autonomy" ? "lab-tab active" : "lab-tab"}
+          onClick={() => setTab("autonomy")}
+        >
+          自治
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "review"}
+          className={tab === "review" ? "lab-tab active" : "lab-tab"}
+          onClick={() => setTab("review")}
+        >
+          审核
+          {queue.length > 0 ? <span className="lab-tab-badge">{queue.length}</span> : null}
+        </button>
+      </div>
 
-          <div className="collab-pair" aria-label="协作角色">
-            <div className="pair-slot">
-              <span className="pair-role">证据</span>
-              <strong>{evidence?.shortName || "—"}</strong>
-              <select value={evidenceId} onChange={(e) => setEvidenceId(e.target.value)} disabled={busy}>
-                {agents.map((agent) => (
-                  <option key={agent.id} value={agent.id}>
-                    {agent.shortName}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="pair-join" aria-hidden="true">
-              <span>合成</span>
-            </div>
-            <div className="pair-slot">
-              <span className="pair-role">背景</span>
-              <strong>{context?.shortName || "—"}</strong>
-              <select value={contextId} onChange={(e) => setContextId(e.target.value)} disabled={busy}>
-                {agents.map((agent) => (
-                  <option key={agent.id} value={agent.id}>
-                    {agent.shortName}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+      {tab === "collab" ? (
+        <div className="lab-tab-panel" role="tabpanel">
+          <p className="muted lab-card-desc">一次任务：证据采集 → 背景补全 → 合成简报。</p>
+          <form className="collab-compact" onSubmit={onCollab}>
+            <label className="lab-field">
+              <span>目标</span>
+              <input value={goal} onChange={(e) => setGoal(e.target.value)} required disabled={busy} />
+            </label>
+            <label className="lab-field">
+              <span>区域</span>
+              <input
+                value={region}
+                onChange={(e) => setRegion(e.target.value)}
+                disabled={busy}
+                placeholder="可选，如 Asia"
+              />
+            </label>
 
-          <div className="lab-card-actions">
-            <button className="primary-btn" type="submit" disabled={busy || !goal.trim() || evidenceId === contextId}>
-              {busy ? "执行中…" : "启动协作"}
-            </button>
-            {evidenceId === contextId ? <span className="form-error">请选两个不同 Agent</span> : null}
-          </div>
-        </form>
-
-        {jobs[0] ? (
-          <div className="collab-outcome">
-            <div className="collab-outcome-head">
-              <span className="muted">最近一次</span>
-              <span className="status-pill" data-status={jobs[0].status === "completed" ? "idle" : "learning"}>
-                {jobs[0].status}
-              </span>
+            <div className="collab-pair" aria-label="协作角色">
+              <div className="pair-slot">
+                <span className="pair-role">证据</span>
+                <strong>{evidence?.shortName || "—"}</strong>
+                <select value={evidenceId} onChange={(e) => setEvidenceId(e.target.value)} disabled={busy}>
+                  {agents.map((agent) => (
+                    <option key={agent.id} value={agent.id}>
+                      {agent.shortName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="pair-join" aria-hidden="true">
+                <span>合成</span>
+              </div>
+              <div className="pair-slot">
+                <span className="pair-role">背景</span>
+                <strong>{context?.shortName || "—"}</strong>
+                <select value={contextId} onChange={(e) => setContextId(e.target.value)} disabled={busy}>
+                  {agents.map((agent) => (
+                    <option key={agent.id} value={agent.id}>
+                      {agent.shortName}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
-            <p className="collab-outcome-goal">{jobs[0].goal}</p>
-            {jobs[0].synthesis ? (
-              <pre className="collab-outcome-body">{jobs[0].synthesis.body}</pre>
-            ) : (
-              <p className="muted">{jobs[0].error || "等待合成…"}</p>
-            )}
-          </div>
-        ) : null}
-      </section>
 
-      <div className="lab-ops-split">
-        <section className="panel lab-card">
-          <header className="lab-card-head">
-            <div>
-              <p className="lab-kicker">Autonomy</p>
-              <h3>有限自治</h3>
+            <div className="lab-card-actions">
+              <button
+                className="primary-btn"
+                type="submit"
+                disabled={busy || !goal.trim() || evidenceId === contextId || agents.length < 2}
+              >
+                {busy ? "执行中…" : "启动协作"}
+              </button>
+              {evidenceId === contextId ? <span className="form-error">请选两个不同 Agent</span> : null}
             </div>
-          </header>
+          </form>
+
+          {latestJob ? (
+            <details className="collab-outcome">
+              <summary className="collab-outcome-summary">
+                <span>最近协作</span>
+                <span className="status-pill" data-status={latestJob.status === "completed" ? "idle" : "learning"}>
+                  {latestJob.status}
+                </span>
+              </summary>
+              <p className="collab-outcome-goal">{latestJob.goal}</p>
+              {latestJob.synthesis ? (
+                <pre className="collab-outcome-body">{latestJob.synthesis.body}</pre>
+              ) : (
+                <p className="muted">{latestJob.error || "等待合成…"}</p>
+              )}
+            </details>
+          ) : (
+            <p className="muted">尚无协作记录。</p>
+          )}
+        </div>
+      ) : null}
+
+      {tab === "autonomy" ? (
+        <div className="lab-tab-panel" role="tabpanel">
           <p className="muted lab-card-desc">按间隔自动学习；不发稿、不交易。</p>
-          <div className="lab-card-actions">
+          <p className="lab-ops-status">{autonomyLabel}</p>
+          {autonomy?.lastTickAt ? (
+            <p className="muted">上次检查 {autonomy.lastTickAt}</p>
+          ) : (
+            <p className="muted">尚未执行过检查</p>
+          )}
+          <div className="lab-card-actions" style={{ marginTop: 12 }}>
             <button className="refresh-btn" type="button" onClick={onToggleAutonomy} disabled={busy || !autonomy}>
-              {autonomy?.enabled ? "关闭" : "开启"}
+              {autonomy?.enabled ? "关闭定时" : "开启定时"}
             </button>
             <button className="refresh-btn" type="button" onClick={() => onTick(false)} disabled={busy}>
-              Tick
+              检查一次
             </button>
             <button className="primary-btn" type="button" onClick={() => onTick(true)} disabled={busy}>
-              强制
+              强制执行
             </button>
           </div>
           <label className="lab-field" style={{ marginTop: 12 }}>
@@ -260,22 +324,12 @@ export function Phase4Panel({ agents }: { agents: AgentSummary[] }) {
               <option value="autonomy_preferred">自主优先</option>
             </select>
           </label>
-          {autonomy ? (
-            <p className="muted" style={{ marginTop: 10 }}>
-              {autonomy.enabled ? "on" : "off"} · {autonomy.intervalMinutes}m · 上次 {autonomy.lastTickAt || "从未"}
-            </p>
-          ) : null}
-        </section>
+        </div>
+      ) : null}
 
-        <section className="panel lab-card">
-          <header className="lab-card-head">
-            <div>
-              <p className="lab-kicker">Review</p>
-              <h3>审核队列</h3>
-            </div>
-            <span className="queue-count">{queue.length}</span>
-          </header>
-          <p className="muted lab-card-desc">待人工项；自主裁决结果可在此纠偏。</p>
+      {tab === "review" ? (
+        <div className="lab-tab-panel" role="tabpanel">
+          <p className="muted lab-card-desc">待人工确认的入库项。</p>
           {recentResolved.length > 0 ? (
             <p className="muted review-summary">
               近次自主：{recentResolved.map((item) => item.status).join(" / ")}
@@ -283,24 +337,67 @@ export function Phase4Panel({ agents }: { agents: AgentSummary[] }) {
           ) : null}
           {queue.length === 0 ? <p className="muted">队列为空。</p> : null}
           <ul className="review-stack">
-            {queue.slice(0, 4).map((item) => (
-              <li key={item.id}>
-                <p className="review-statement">{item.statement}</p>
-                <div className="lab-card-actions">
-                  <button className="primary-btn" type="button" disabled={busy} onClick={() => onResolve(item.id, "accepted")}>
-                    接受
-                  </button>
-                  <button className="refresh-btn" type="button" disabled={busy} onClick={() => onResolve(item.id, "rejected")}>
-                    拒绝
-                  </button>
-                </div>
-              </li>
+            {queue.slice(0, 6).map((item) => (
+              <ReviewQueueRow
+                key={item.id}
+                item={item}
+                busy={busy}
+                onResolve={onResolve}
+              />
             ))}
           </ul>
-        </section>
-      </div>
+        </div>
+      ) : null}
 
       {message ? <p className="lab-toast muted">{message}</p> : null}
-    </div>
+    </aside>
+  );
+}
+
+function ReviewQueueRow({
+  item,
+  busy,
+  onResolve
+}: {
+  item: ReviewQueueItem;
+  busy: boolean;
+  onResolve: (itemId: string, status: "accepted" | "rejected") => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const long = item.statement.length > 96;
+
+  return (
+    <li className="review-row">
+      <p className={expanded ? "review-statement is-expanded" : "review-statement"}>
+        {item.statement}
+      </p>
+      {long ? (
+        <button
+          type="button"
+          className="review-expand"
+          onClick={() => setExpanded((value) => !value)}
+        >
+          {expanded ? "收起" : "展开全文"}
+        </button>
+      ) : null}
+      <div className="lab-card-actions">
+        <button
+          className="primary-btn"
+          type="button"
+          disabled={busy}
+          onClick={() => onResolve(item.id, "accepted")}
+        >
+          接受
+        </button>
+        <button
+          className="refresh-btn"
+          type="button"
+          disabled={busy}
+          onClick={() => onResolve(item.id, "rejected")}
+        >
+          拒绝
+        </button>
+      </div>
+    </li>
   );
 }

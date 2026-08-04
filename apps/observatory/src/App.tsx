@@ -50,7 +50,7 @@ function WorkspacePage() {
       <section className="workspace-page">
         <div className="workspace-toolbar">
           <p className="workspace-guide">
-            <span>DW-1</span> 事件证据链 · <span>MACRO-1</span> 宏观语境 · 协作去「成长」页
+            使用已成长的认知资产问答 · 模型可替换 · 协作/导出去「成长」页
           </p>
           <button className="refresh-btn" type="button" onClick={reload} disabled={loading}>
             {loading ? "刷新中…" : "刷新"}
@@ -100,8 +100,8 @@ function LabHomePage() {
       <AppNav mode="lab" />
       <section className="lab-page">
         <div className="lab-toolbar">
-          <p className="lab-toolbar-copy">先看 Agent，再协作 / 自治 / 审核。点 Agent 进入成长证明与图谱。</p>
-          <button className="refresh-btn" type="button" onClick={reload} disabled={loading}>
+          <p className="lab-toolbar-meta muted">{data ? `${data.length} 个 Agent` : loading ? "加载中…" : ""}</p>
+          <button className="refresh-btn" type="button" onClick={reload} disabled={loading} aria-label="刷新列表">
             {loading ? "刷新中…" : "刷新"}
           </button>
         </div>
@@ -112,28 +112,51 @@ function LabHomePage() {
           </div>
         ) : null}
         {!loading && !error ? (
-          <div className="lab-stack">
-            <AgentList agents={data ?? []} onCreated={reload} />
-            <Phase4Panel agents={data ?? []} />
-          </div>
+          <AgentList
+            agents={data ?? []}
+            onCreated={reload}
+            aside={<Phase4Panel agents={data ?? []} />}
+          />
         ) : null}
       </section>
     </>
   );
 }
 
+type DetailTab = "proof" | "knowledge" | "learn" | "settings";
+
 function LabDetailPage() {
   const { agentId = "" } = useParams();
   const loader = useCallback(() => fetchAgentDetail(agentId), [agentId]);
   const { data, error, loading, reload } = useAsync(loader);
   const [proof, setProof] = useState<GrowthProofState | null>(null);
+  const [tab, setTab] = useState<DetailTab>("proof");
   const onProofChange = useCallback((next: GrowthProofState | null) => setProof(next), []);
 
   return (
     <>
       <AppNav mode="lab" />
-      <section>
-        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 12 }}>
+      <section className="lab-page lab-detail-page">
+        <div className="lab-toolbar">
+          <div className="lab-toolbar-copy">
+            {data ? (
+              <>
+                <h2 className="lab-page-title">
+                  <span className="agent-code">{data.summary.shortName}</span>
+                  {data.summary.name}
+                </h2>
+                <p>
+                  {data.summary.domain}
+                  {data.charter
+                    ? ` · 课程 ${data.charter.curriculum.filter((item) => item.status === "done").length}/${data.charter.curriculum.length}`
+                    : ""}
+                  {data.llm ? ` · 算力 ${data.llm.provider}${data.llm.model ? `/${data.llm.model}` : ""}` : ""}
+                </p>
+              </>
+            ) : (
+              <h2 className="lab-page-title">Agent 详情</h2>
+            )}
+          </div>
           <button className="refresh-btn" type="button" onClick={reload} disabled={loading}>
             {loading ? "刷新中…" : "刷新"}
           </button>
@@ -145,11 +168,73 @@ function LabDetailPage() {
           </div>
         ) : null}
         {data ? (
-          <div className="lab-page lab-detail-stack">
-            <GrowthMapView metrics={data.summary.metrics} proof={proof} />
-            <KnowledgeGraphView agentId={agentId} />
-            <GrowthProofPanel agentId={agentId} onProofChange={onProofChange} />
-            <AgentDetailView agent={data} onGrew={reload} />
+          <div className="lab-detail-stack">
+            <AgentDetailView
+              agent={data}
+              onGrew={reload}
+              pane="overview"
+              showBackLink
+              compactOverview
+            />
+            <div className="lab-tabs lab-detail-tabs" role="tablist" aria-label="Agent 详情分区">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "proof"}
+                className={tab === "proof" ? "lab-tab active" : "lab-tab"}
+                onClick={() => setTab("proof")}
+              >
+                证明
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "knowledge"}
+                className={tab === "knowledge" ? "lab-tab active" : "lab-tab"}
+                onClick={() => setTab("knowledge")}
+              >
+                知识
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "learn"}
+                className={tab === "learn" ? "lab-tab active" : "lab-tab"}
+                onClick={() => setTab("learn")}
+              >
+                培养
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "settings"}
+                className={tab === "settings" ? "lab-tab active" : "lab-tab"}
+                onClick={() => setTab("settings")}
+              >
+                设置
+              </button>
+            </div>
+            {tab === "proof" ? (
+              <div className="lab-detail-pane" role="tabpanel">
+                <GrowthProofPanel agentId={agentId} onProofChange={onProofChange} />
+                <GrowthMapView metrics={data.summary.metrics} proof={proof} />
+              </div>
+            ) : null}
+            {tab === "knowledge" ? (
+              <div className="lab-detail-pane" role="tabpanel">
+                <KnowledgeGraphView agentId={agentId} />
+              </div>
+            ) : null}
+            {tab === "learn" ? (
+              <div className="lab-detail-pane" role="tabpanel">
+                <AgentDetailView agent={data} onGrew={reload} pane="learn" showBackLink={false} />
+              </div>
+            ) : null}
+            {tab === "settings" ? (
+              <div className="lab-detail-pane" role="tabpanel">
+                <AgentDetailView agent={data} onGrew={reload} pane="settings" showBackLink={false} />
+              </div>
+            ) : null}
           </div>
         ) : null}
       </section>

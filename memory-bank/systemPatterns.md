@@ -74,10 +74,61 @@ Phase 2 将在此流之上增加：`GrowthLoop` 调度多轮迭代、`Reviewer` 
 - LLM 增强路径必须有启发式/确定性回退，失败不得阻断主流程。
 - 观察台不持有 API Key；密钥留在本机服务端 / 核心库运行时。
 
+## 价值闭环阶段（VC-5～VC-9）
+
+Phase 1–4 能力建设已完成。后续演进按 **价值闭环** 推进，不重开 Phase 编号：
+
+| 阶段 | 边界焦点 |
+|------|----------|
+| VC-5 | 叙事：Cognitive Asset vs Compute Provider |
+| VC-6 | 证明：per-agent `evalSuite` Task Delta（非全局固定题） |
+| VC-7 | 定义：Growth Charter — **已落地** |
+| VC-8 | 执行：课程驱动 GrowthLoop + BYO LLM — **已落地** |
+| VC-9 | 消费：Agent Bundle + 跨模型资产保留 — **已落地** |
+
+### Agent Bundle（VC-9）
+
+- `kind: evo-agent-bundle`：manifest（含 charter/llm 绑定元数据）+ memoryChunks + graph + optional proof
+- **不含**模型权重；`apiKeyEnv` 仅为环境变量名
+- 跨模型验收：同一记忆问答在切换 compute binding 后 status/citations 应保持
+
+### 课程驱动成长（VC-8）
+
+- `planLearningTasks`：pending curriculum → 任务；否则 `news_research` / `general_research` fallback
+- Growth run 记录 `learningPlan` 与 round.`curriculumItemId`
+- 成功入库后 `advanceCurriculumAfterRun` 更新 Charter 进度
+- BYO：`probeLlmBinding` + per-agent `llm` 绑定（密钥仅 env 名）
+
+### Growth Charter（VC-7）
+
+- 模块：`src/platform/growthCharter.ts`（`compileGrowthCharter` / `confirmGrowthCharter`）
+- 持久化：`AgentRecord.charter`；与 `evalSuite` / `learningGoals` 同步
+- API：`POST /api/agents/charter/draft` → 审阅；`POST /api/agents` 带 `charter` 时必须 `charterConfirmed=true`
+- UI：创建两步向导（定义 → 确认宪章）；Lab 详情「设置」Tab 展示价值目标 / 课程 / 验收题
+- 旧 registry 无 charter 时 `hydrate` 从 domain/goals/evalSuite 编译 legacy charter
+
+### Observatory Lab IA（Design System）
+
+- 真相源：`memory-bank/designSystem.md`；角色：`.cursor/rules/roles_designer.mdc`
+- `/lab`：主列 Agent 名册 + 侧栏编排（协作 / 自治 / 审核互斥 Tab）；协作结果默认折叠
+- `/lab/agents/:id`：概览（身份/资产规模）+ Tab（证明 / 知识 / 培养 / 设置）
+- Workspace = 使用资产；Lab = 培养 / 证明 / 编排 — 不得混面
+
+## 资产与算力边界（VC-5）
+
+| 层 | 存什么 | 不存什么 |
+|----|--------|----------|
+| **Compute** | 用户本地/云模型 endpoint 绑定（provider/model/baseUrl/apiKeyEnv） | 模型权重文件、明文 API Key |
+| **Asset** | `memoryFile` / `graphFile` / `growthRunsFile` / growth-proof /（VC-7+）Charter | 用户 Ollama 模型目录 |
+| **Runtime** | 本机 `qa:server` 编排学习与问答 | 浏览器端密钥 |
+
+成长 = Asset 增量；换模型不应要求重训 Asset（VC-9 核心验收实验）。
+
 ## 后续演进点
 
 - Phase 2A–2C / Phase 3 / Phase 4 主路径 — **已完成**。
 - 产品双表面 Workspace / Growth Lab + 成长证明 + 知识/成长图谱可视化 — **已完成**。
+- **VC-5～VC-9 价值闭环 — 已完成**（见 `activeContext.md`）。
 - 继续增强正文抽取、来源排序权重与跨站点样本集。
 - Workspace「写一版」报道 CTA；协作合成可接 LLM 摘要。
-- 每 Agent Neo4j 命名空间与 ANN 向量库仍属后续。
+- 每 Agent Neo4j 命名空间与 ANN 向量库仍属后续（不阻塞价值闭环）。

@@ -23,10 +23,13 @@ import {
 } from "../dist/src/dw1/index.js";
 import {
   FileAgentRegistry,
+  advanceCurriculumAfterRun,
+  assertAssetIndependentOfCompute,
+  buildAgentBundle,
   buildAgentCatalogCard,
   compareProofSnapshots,
+  compileGrowthCharter,
   createLlmClientFromBinding,
-  DEFAULT_EVAL_QUESTIONS,
   defaultLearningTopic,
   enqueueReviewFlags,
   isCollaborationJob,
@@ -34,18 +37,25 @@ import {
   listReviewQueue,
   loadAgentDetail,
   planAutonomyTick,
+  probeLlmBinding,
   readAutonomyState,
   readGrowthProofState,
   readGrowthRuns,
   readJudgmentMemory,
   readJsonArrayFile,
+  resolveEvalSuite,
+  resolveGrowthTopic,
   runCollaborationJob,
   snapshotFromMemoryAnswers,
+  summarizeCharterProgress,
+  toCreateInputFromBundle,
   updateReviewQueueItem,
   upsertById,
   upsertGrowthRun,
   writeAutonomyState,
-  writeGrowthProofState
+  writeGraphFile,
+  writeGrowthProofState,
+  writeMemoryFile
 } from "../dist/src/platform/index.js";
 import { computeGrowthMetrics } from "../dist/src/platform/growthSnapshot.js";
 
@@ -121,6 +131,67 @@ const server = createServer(async (req, res) => {
       return sendJson(res, 200, { agents, generatedAt: new Date().toISOString() });
     }
 
+    if (req.method === "POST" && url.pathname === "/api/agents/bundle/import") {
+      const body = await readJsonBody(req);
+      try {
+        const imported = toCreateInputFromBundle(body.bundle ?? body, {
+          id: typeof body.id === "string" ? body.id : undefined,
+          shortName: typeof body.shortName === "string" ? body.shortName : undefined
+        });
+        const created = await registry.create(imported.createInput);
+        await writeMemoryFile(created.memoryFile, imported.memoryChunks);
+        await writeGraphFile(created.graphFile, imported.graph);
+        if (imported.growthProof) {
+          await writeGrowthProofState(proofFileFor(created.id), {
+            ...imported.growthProof,
+            agentId: created.id,
+            updatedAt: new Date().toISOString()
+          });
+        }
+        runtimes.delete(created.id);
+        return sendJson(res, 201, {
+          agent: created,
+          imported: {
+            memoryChunks: imported.memoryChunks.length,
+            entities: imported.graph.entities.length,
+            relations: imported.graph.relations.length,
+            sourceAgentId: imported.sourceAgentId
+          },
+          generatedAt: new Date().toISOString()
+        });
+      } catch (error) {
+        return sendJson(res, 400, { error: error instanceof Error ? error.message : String(error) });
+      }
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/agents/charter/draft") {
+      const body = await readJsonBody(req);
+      try {
+        const domain = String(body.domain || "").trim();
+        const persona = String(body.persona || "").trim();
+        const learningGoals = Array.isArray(body.learningGoals)
+          ? body.learningGoals.map(String)
+          : typeof body.learningGoals === "string"
+            ? body.learningGoals.split("\n").map((line) => line.trim()).filter(Boolean)
+            : undefined;
+        const charter = compileGrowthCharter({
+          domain,
+          persona,
+          learningGoals,
+          valueOutcomes: Array.isArray(body.valueOutcomes) ? body.valueOutcomes.map(String) : undefined,
+          evalSuite: parseEvalSuiteInput(body.evalSuite),
+          compiledFrom: "draft"
+        });
+        return sendJson(res, 200, {
+          charter,
+          progress: summarizeCharterProgress(charter),
+          generatedAt: new Date().toISOString()
+        });
+      } catch (error) {
+        return sendJson(res, 400, { error: error instanceof Error ? error.message : String(error) });
+      }
+    }
+
     if (req.method === "POST" && url.pathname === "/api/agents") {
       const body = await readJsonBody(req);
       try {
@@ -135,7 +206,12 @@ const server = createServer(async (req, res) => {
           reportingPrinciples: Array.isArray(body.reportingPrinciples)
             ? body.reportingPrinciples.map(String)
             : undefined,
-          learningGoals: Array.isArray(body.learningGoals) ? body.learningGoals.map(String) : undefined
+          learningGoals: Array.isArray(body.learningGoals) ? body.learningGoals.map(String) : undefined,
+          evalSuite: parseEvalSuiteInput(body.evalSuite),
+          charter: body.charter && typeof body.charter === "object" ? body.charter : undefined,
+          charterConfirmed: body.charterConfirmed === true,
+          growthKind: body.growthKind === "general_research" ? "general_research" : undefined,
+          llm: parseLlmBindingInput(body.llm)
         });
         return sendJson(res, 201, { agent: created, generatedAt: new Date().toISOString() });
       } catch (error) {
@@ -195,9 +271,14 @@ const server = createServer(async (req, res) => {
       }
 
       const body = await readJsonBody(req);
-      const topic = typeof body.topic === "string" ? body.topic.trim() : "";
+      const topic = resolveGrowthTopic({
+        requestedTopic: typeof body.topic === "string" ? body.topic : "",
+        charter: runtime.record.charter
+      });
       if (!topic) {
-        return sendJson(res, 400, { error: "topic is required" });
+        return sendJson(res, 400, {
+          error: "topic is required (or provide a Growth Charter with pending curriculum)"
+        });
       }
       const region = typeof body.region === "string" && body.region.trim() ? body.region.trim() : undefined;
       const maxRounds = typeof body.maxRounds === "number" ? body.maxRounds : undefined;
@@ -243,6 +324,8 @@ const server = createServer(async (req, res) => {
             searchAdapter,
             knownSources: runtime.sources,
             knownFacts: runtime.facts,
+            charter: runtime.record.charter,
+            growthKind: runtime.record.growthKind,
             llm: llmResolved
               ? {
                   client: llmResolved.client,
@@ -258,6 +341,11 @@ const server = createServer(async (req, res) => {
             }
           });
           await upsertGrowthRun(runtime.record.growthRunsFile, run);
+          if (run.status === "completed" && runtime.record.charter) {
+            const advanced = advanceCurriculumAfterRun(runtime.record.charter, run.rounds);
+            const updated = await registry.updateCharter(agentId, advanced);
+            runtime.record = updated;
+          }
           if (Array.isArray(run.reviewFlags) && run.reviewFlags.length > 0) {
             await enqueueFlagsForAgent(agentId, run.reviewFlags);
           }
@@ -535,6 +623,158 @@ const server = createServer(async (req, res) => {
       return sendJson(res, 200, { agents: cards, generatedAt: new Date().toISOString() });
     }
 
+    const bundleMatch = url.pathname.match(/^\/api\/agents\/([^/]+)\/bundle$/);
+    if (req.method === "GET" && bundleMatch) {
+      const agentId = decodeURIComponent(bundleMatch[1]);
+      const runtime = await getRuntime(agentId);
+      if (!runtime) {
+        return sendJson(res, 404, { error: `agent not found: ${agentId}` });
+      }
+      const proof = await loadProofState(agentId);
+      const bundle = buildAgentBundle({
+        record: runtime.record,
+        memoryChunks: runtime.memory.list(),
+        entities: runtime.graph.listEntities(),
+        relations: runtime.graph.listRelations(),
+        growthProof: proof
+      });
+      return sendJson(res, 200, {
+        bundle,
+        storage: {
+          compute: runtime.record.llm,
+          asset: {
+            memoryFile: runtime.record.memoryFile,
+            graphFile: runtime.record.graphFile,
+            growthRunsFile: runtime.record.growthRunsFile,
+            proofFile: proofFileFor(agentId)
+          },
+          note: "Assets live in Agent namespace files; model weights stay with the user provider."
+        },
+        generatedAt: new Date().toISOString()
+      });
+    }
+
+    const crossModelMatch = url.pathname.match(/^\/api\/agents\/([^/]+)\/cross-model-check$/);
+    if (req.method === "POST" && crossModelMatch) {
+      const agentId = decodeURIComponent(crossModelMatch[1]);
+      const runtime = await getRuntime(agentId);
+      if (!runtime) {
+        return sendJson(res, 404, { error: `agent not found: ${agentId}` });
+      }
+      const body = await readJsonBody(req);
+      const question =
+        typeof body.question === "string" && body.question.trim()
+          ? body.question.trim()
+          : runtime.record.evalSuite[0]?.question || runtime.record.learningGoals[0] || runtime.record.domain;
+      const alt = parseLlmBindingInput(body.alternateLlm) || {
+        provider: "env_default",
+        model: "cross-model-probe-placeholder"
+      };
+      const originalLlm = runtime.record.llm;
+      const primary = createLlmClientFromBinding(originalLlm);
+      const secondary = createLlmClientFromBinding(alt);
+      const answerA = answerFromMemory({
+        question,
+        memory: runtime.memory,
+        sources: runtime.sources,
+        graph: runtime.graph
+      });
+      // Flip compute binding only — memory-first answers must stay stable (VC-9).
+      runtime.record = { ...runtime.record, llm: alt };
+      const answerB = answerFromMemory({
+        question,
+        memory: runtime.memory,
+        sources: runtime.sources,
+        graph: runtime.graph
+      });
+      runtime.record = { ...runtime.record, llm: originalLlm };
+      const check = assertAssetIndependentOfCompute({
+        before: {
+          knowledgeStatus: answerA.knowledgeStatus,
+          citationCount: answerA.citations?.length ?? 0
+        },
+        after: {
+          knowledgeStatus: answerB.knowledgeStatus,
+          citationCount: answerB.citations?.length ?? 0
+        }
+      });
+      return sendJson(res, check.ok ? 200 : 409, {
+        ok: check.ok,
+        note: check.note,
+        question,
+        primary: {
+          provider: primary.provider,
+          model: primary.model,
+          knowledgeStatus: answerA.knowledgeStatus,
+          citations: answerA.citations?.length ?? 0
+        },
+        alternate: {
+          provider: secondary.provider,
+          model: secondary.model,
+          knowledgeStatus: answerB.knowledgeStatus,
+          citations: answerB.citations?.length ?? 0
+        },
+        generatedAt: new Date().toISOString()
+      });
+    }
+
+    const llmMatch = url.pathname.match(/^\/api\/agents\/([^/]+)\/llm$/);
+    if (req.method === "GET" && llmMatch) {
+      const agentId = decodeURIComponent(llmMatch[1]);
+      const record = registry.get(agentId);
+      if (!record) {
+        return sendJson(res, 404, { error: `agent not found: ${agentId}` });
+      }
+      const resolved = createLlmClientFromBinding(record.llm);
+      return sendJson(res, 200, {
+        llm: record.llm,
+        resolved: { provider: resolved.provider, model: resolved.model },
+        generatedAt: new Date().toISOString()
+      });
+    }
+    if (req.method === "PUT" && llmMatch) {
+      const agentId = decodeURIComponent(llmMatch[1]);
+      if (!registry.get(agentId)) {
+        return sendJson(res, 404, { error: `agent not found: ${agentId}` });
+      }
+      const body = await readJsonBody(req);
+      try {
+        const llm = parseLlmBindingInput(body.llm ?? body);
+        if (!llm) {
+          return sendJson(res, 400, { error: "llm binding is required" });
+        }
+        const updated = await registry.updateLlm(agentId, llm);
+        const runtime = runtimes.get(agentId);
+        if (runtime) {
+          runtime.record = updated;
+        }
+        const resolved = createLlmClientFromBinding(updated.llm);
+        return sendJson(res, 200, {
+          agent: updated,
+          resolved: { provider: resolved.provider, model: resolved.model },
+          generatedAt: new Date().toISOString()
+        });
+      } catch (error) {
+        return sendJson(res, 400, { error: error instanceof Error ? error.message : String(error) });
+      }
+    }
+
+    const llmProbeMatch = url.pathname.match(/^\/api\/agents\/([^/]+)\/llm\/probe$/);
+    if (req.method === "POST" && llmProbeMatch) {
+      const agentId = decodeURIComponent(llmProbeMatch[1]);
+      const record = registry.get(agentId);
+      if (!record) {
+        return sendJson(res, 404, { error: `agent not found: ${agentId}` });
+      }
+      const body = await readJsonBody(req);
+      const binding = parseLlmBindingInput(body.llm) || record.llm;
+      const result = await probeLlmBinding(binding);
+      return sendJson(res, result.ok ? 200 : 502, {
+        probe: result,
+        generatedAt: new Date().toISOString()
+      });
+    }
+
     const askMatch = url.pathname.match(/^\/api\/agents\/([^/]+)\/ask$/);
     if (req.method === "POST" && askMatch) {
       const agentId = decodeURIComponent(askMatch[1]);
@@ -555,6 +795,7 @@ const server = createServer(async (req, res) => {
       }
       const answer = await runAgentAsk(runtime, question, research);
       runtime.lastAnswer = answer;
+      const llmResolved = createLlmClientFromBinding(runtime.record.llm);
       return sendJson(res, 200, {
         agentId,
         question: answer.question,
@@ -567,6 +808,10 @@ const server = createServer(async (req, res) => {
         graphEvidence: answer.graphEvidence ?? [],
         suggestedLearningQueries: answer.suggestedLearningQueries,
         researchPerformed: "researchPerformed" in answer ? answer.researchPerformed : false,
+        llm: {
+          provider: llmResolved.provider,
+          model: llmResolved.model
+        },
         learning: activeGrowth?.agentId === agentId,
         memoryChunks: runtime.memory.list().length,
         graphEntities: runtime.graph.listEntities().length,
@@ -577,11 +822,17 @@ const server = createServer(async (req, res) => {
     const proofMatch = url.pathname.match(/^\/api\/agents\/([^/]+)\/growth-proof$/);
     if (req.method === "GET" && proofMatch) {
       const agentId = decodeURIComponent(proofMatch[1]);
-      if (!registry.get(agentId)) {
+      const record = registry.get(agentId);
+      if (!record) {
         return sendJson(res, 404, { error: `agent not found: ${agentId}` });
       }
+      const evalSuite = resolveEvalSuite(record);
       const state = await loadProofState(agentId);
-      return sendJson(res, 200, { proof: state, generatedAt: new Date().toISOString() });
+      return sendJson(res, 200, {
+        proof: state,
+        evalSuite,
+        generatedAt: new Date().toISOString()
+      });
     }
 
     if (req.method === "POST" && proofMatch) {
@@ -592,8 +843,9 @@ const server = createServer(async (req, res) => {
       }
       const body = await readJsonBody(req);
       const action = body.action === "baseline" ? "baseline" : "compare";
+      const evalSuite = resolveEvalSuite(runtime.record);
       const pairs = [];
-      for (const question of DEFAULT_EVAL_QUESTIONS) {
+      for (const question of evalSuite) {
         const answer = answerFromMemory({
           question: question.question,
           memory: runtime.memory,
@@ -629,7 +881,11 @@ const server = createServer(async (req, res) => {
       current.judgmentStats = await collectJudgmentStats();
       current.updatedAt = new Date().toISOString();
       await writeGrowthProofState(proofFileFor(agentId), current);
-      return sendJson(res, 200, { proof: current, generatedAt: new Date().toISOString() });
+      return sendJson(res, 200, {
+        proof: current,
+        evalSuite,
+        generatedAt: new Date().toISOString()
+      });
     }
 
     const graphMatch = url.pathname.match(/^\/api\/agents\/([^/]+)\/graph$/);
@@ -870,6 +1126,51 @@ server.listen(port, host, async () => {
   }
 });
 
+function parseLlmBindingInput(value) {
+  if (!value || typeof value !== "object") {
+    return undefined;
+  }
+  const provider = String(value.provider || "env_default").trim();
+  if (provider !== "env_default" && provider !== "ollama" && provider !== "openai_compatible") {
+    throw new Error("llm.provider must be env_default | ollama | openai_compatible");
+  }
+  return {
+    provider,
+    model: typeof value.model === "string" && value.model.trim() ? value.model.trim() : undefined,
+    baseUrl: typeof value.baseUrl === "string" && value.baseUrl.trim() ? value.baseUrl.trim() : undefined,
+    apiKeyEnv: typeof value.apiKeyEnv === "string" && value.apiKeyEnv.trim() ? value.apiKeyEnv.trim() : undefined
+  };
+}
+
+function parseEvalSuiteInput(value) {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const suite = value
+    .map((item, index) => {
+      if (!item || typeof item !== "object") {
+        return null;
+      }
+      const question =
+        typeof item.question === "string"
+          ? item.question.trim()
+          : typeof item === "string"
+            ? item.trim()
+            : "";
+      if (!question) {
+        return null;
+      }
+      const id =
+        typeof item.id === "string" && item.id.trim()
+          ? item.id.trim()
+          : `custom-${index + 1}`;
+      const tag = typeof item.tag === "string" && item.tag.trim() ? item.tag.trim() : "custom";
+      return { id, question, tag };
+    })
+    .filter(Boolean);
+  return suite.length > 0 ? suite : undefined;
+}
+
 function parseAutoReviewMode(value, fallback = "hybrid") {
   if (value === "human_only" || value === "hybrid" || value === "autonomy_preferred") {
     return value;
@@ -934,6 +1235,8 @@ function beginAutonomyTick(planned) {
           searchAdapter,
           knownSources: runtime.sources,
           knownFacts: runtime.facts,
+          charter: runtime.record.charter,
+          growthKind: runtime.record.growthKind,
           llm: llmResolved
             ? {
                 client: llmResolved.client,
@@ -949,6 +1252,10 @@ function beginAutonomyTick(planned) {
           }
         });
         await upsertGrowthRun(runtime.record.growthRunsFile, run);
+        if (run.status === "completed" && runtime.record.charter) {
+          const advanced = advanceCurriculumAfterRun(runtime.record.charter, run.rounds);
+          runtime.record = await registry.updateCharter(agentId, advanced);
+        }
         if (run.reviewFlags?.length) {
           await enqueueFlagsForAgent(agentId, run.reviewFlags);
         }
@@ -1188,7 +1495,7 @@ function sendCors(res, status = 204) {
 function corsHeaders() {
   return {
     "Access-Control-Allow-Origin": corsOrigin,
-    "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+    "Access-Control-Allow-Methods": "GET,POST,PUT,OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
     "Access-Control-Max-Age": "86400"
   };

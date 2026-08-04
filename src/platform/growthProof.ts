@@ -58,7 +58,7 @@ export interface GrowthProofState {
   updatedAt: string;
 }
 
-/** Fixed acceptance questions from productContext samples. */
+/** DW-1 default acceptance suite (vertical samples). Not a global platform suite. */
 export const DEFAULT_EVAL_QUESTIONS: EvalQuestion[] = [
   {
     id: "fed-asia",
@@ -86,6 +86,97 @@ export const DEFAULT_EVAL_QUESTIONS: EvalQuestion[] = [
     tag: "geopolitics"
   }
 ];
+
+/** MACRO-1 default acceptance suite — distinct from DW-1 news samples. */
+export const MACRO_EVAL_QUESTIONS: EvalQuestion[] = [
+  {
+    id: "fiscal-stance",
+    question: "How do major-economy fiscal stance shifts transmit to growth and inflation outlooks",
+    tag: "fiscal"
+  },
+  {
+    id: "monetary-toolkit",
+    question: "What policy tools are central banks using and how do they differ across jurisdictions",
+    tag: "monetary"
+  },
+  {
+    id: "cross-border-spillover",
+    question: "How do US monetary policy changes spill over to emerging-market funding conditions",
+    tag: "spillover"
+  },
+  {
+    id: "institutional-context",
+    question: "Which institutions and legal frameworks shape macroeconomic policy credibility",
+    tag: "institutions"
+  },
+  {
+    id: "briefing-evidence",
+    question: "What evidence should a conservative macro briefing cite before claiming a policy impact",
+    tag: "briefing"
+  }
+];
+
+export function buildEvalSuiteFromGoals(goals: string[], domain: string): EvalQuestion[] {
+  const fromGoals = goals
+    .map((goal) => goal.trim())
+    .filter(Boolean)
+    .slice(0, 5)
+    .map((goal, index) => ({
+      id: `goal-${index + 1}`,
+      question: goal,
+      tag: "learning-goal"
+    }));
+  if (fromGoals.length > 0) {
+    return fromGoals;
+  }
+  const domainLabel = domain.trim() || "general domain research";
+  return [
+    {
+      id: "domain-1",
+      question: `Key open questions and evidence priorities in ${domainLabel}`,
+      tag: "domain"
+    }
+  ];
+}
+
+/**
+ * Resolve the Task Delta question set for an agent.
+ * Prefer persisted evalSuite; fall back by agent id / goals (legacy registries).
+ */
+export function resolveEvalSuite(input: {
+  agentId?: string;
+  evalSuite?: EvalQuestion[] | null;
+  learningGoals?: string[];
+  domain?: string;
+}): EvalQuestion[] {
+  const stored = (input.evalSuite ?? [])
+    .map((item) => normalizeEvalQuestion(item))
+    .filter((item): item is EvalQuestion => item !== null);
+  if (stored.length > 0) {
+    return stored;
+  }
+  if (input.agentId === "dw-1") {
+    return DEFAULT_EVAL_QUESTIONS;
+  }
+  if (input.agentId === "macro-1") {
+    return MACRO_EVAL_QUESTIONS;
+  }
+  return buildEvalSuiteFromGoals(input.learningGoals ?? [], input.domain ?? "");
+}
+
+function normalizeEvalQuestion(value: unknown): EvalQuestion | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return null;
+  }
+  const record = value as Record<string, unknown>;
+  const id = typeof record.id === "string" ? record.id.trim() : "";
+  const question = typeof record.question === "string" ? record.question.trim() : "";
+  const tag = typeof record.tag === "string" ? record.tag.trim() : "custom";
+  if (!id || !question) {
+    return null;
+  }
+  return { id, question, tag: tag || "custom" };
+}
 
 export function snapshotFromMemoryAnswers(
   agentId: string,

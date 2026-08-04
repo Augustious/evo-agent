@@ -89,6 +89,11 @@ function AskResultView({ result }: { result: AskResult }) {
         <span className="knowledge-chip">置信度 {result.confidence}</span>
         <span className="knowledge-chip">{result.citations.length} 引用</span>
         <span className="knowledge-chip">{result.graphEvidence.length} 图谱</span>
+        {result.llm ? (
+          <span className="knowledge-chip">
+            算力 {result.llm.provider}/{result.llm.model}
+          </span>
+        ) : null}
       </div>
 
       <article className="ask-answer-block">

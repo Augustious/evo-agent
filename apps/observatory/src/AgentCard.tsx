@@ -44,7 +44,7 @@ export function AgentCard({
           to={`/lab/agents/${encodeURIComponent(card.id)}`}
           onClick={(event) => event.stopPropagation()}
         >
-          成长证明 →
+          任务证明 →
         </Link>
       ) : null}
     </button>

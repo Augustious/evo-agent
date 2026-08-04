@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { fetchGrowthProof, runGrowthProof, type GrowthProofState } from "./workspaceApi";
+import {
+  fetchGrowthProof,
+  runGrowthProof,
+  type EvalQuestion,
+  type GrowthProofState
+} from "./workspaceApi";
 import { useAsync } from "./useAsync";
 
 export function GrowthProofPanel({
@@ -15,11 +20,13 @@ export function GrowthProofPanel({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [proof, setProof] = useState<GrowthProofState | null>(null);
+  const [evalSuite, setEvalSuite] = useState<EvalQuestion[]>([]);
 
-  const view = proof ?? data;
+  const view = proof ?? data?.proof ?? null;
 
   useEffect(() => {
-    if (data) onProofChange?.(data);
+    if (data?.proof) onProofChange?.(data.proof);
+    if (data?.evalSuite) setEvalSuite(data.evalSuite);
   }, [data, onProofChange]);
 
   async function onAction(action: "baseline" | "compare") {
@@ -27,8 +34,9 @@ export function GrowthProofPanel({
     setMessage(action === "baseline" ? "记录基线中…" : "跑成长对比中…");
     try {
       const next = await runGrowthProof(agentId, action);
-      setProof(next);
-      onProofChange?.(next);
+      setProof(next.proof);
+      setEvalSuite(next.evalSuite);
+      onProofChange?.(next.proof);
       setMessage(action === "baseline" ? "基线已记录" : "对比完成");
       reload();
     } catch (err) {
@@ -38,10 +46,12 @@ export function GrowthProofPanel({
     }
   }
 
+  const suiteCount = evalSuite.length || view?.comparison?.length || 0;
+
   return (
     <section className="panel section">
       <div className="output-head">
-        <h3 style={{ margin: 0 }}>成长证明</h3>
+        <h3 style={{ margin: 0 }}>任务证明</h3>
         <div className="phase4-actions">
           <button className="refresh-btn" type="button" disabled={busy} onClick={() => onAction("baseline")}>
             记录基线
@@ -51,7 +61,14 @@ export function GrowthProofPanel({
           </button>
         </div>
       </div>
-      <p className="muted">固定 5 道验收题：对比知识状态与引用密度，证明学习后是否更强。</p>
+      <p className="muted">
+        本 Agent 专属验收题（{suiteCount || "—"} 道）：对比学习前后的知识状态与引用密度。主证明是任务变强，不是内部计数。
+      </p>
+      {evalSuite.length > 0 ? (
+        <p className="muted" style={{ marginTop: 4 }}>
+          题集：{evalSuite.map((item) => item.tag).filter(Boolean).slice(0, 4).join(" · ")}
+        </p>
+      ) : null}
       {loading && !view ? <p className="muted">加载证明…</p> : null}
       {error ? <p className="muted">{error}</p> : null}
       {message ? <p className="muted">{message}</p> : null}

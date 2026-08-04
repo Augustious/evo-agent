@@ -286,15 +286,74 @@
 - Phase 1 MVP ✅ · Phase 2A/2B/2C ✅ · Phase 3 Registry/LLM/异步成长 ✅ · Phase 4 协作/自治/审核 ✅
 - 产品双表面 Workspace / Growth Lab ✅
 
+### 价值闭环（VC-5～VC-9）— 2026-08-03 启用
+
+编号从 VC-5 起，避免与 Phase 1–4 / 早期草案混淆。
+
+| 阶段 | 主题 | 状态 |
+|------|------|------|
+| VC-5 | 叙事与资产边界（Asset ≠ Model） | ✅ |
+| VC-6 | 每 Agent 任务证明（evalSuite Task Delta） | ✅ |
+| VC-7 | Growth Charter | ✅ |
+| VC-8 | 课程驱动 GrowthLoop + BYO LLM | ✅ |
+| VC-9 | Bundle + 跨模型验证 | ✅ 本轮 |
+
+### 已完成（VC-5 / VC-6）
+
+- Memory Bank：`activeContext` / `systemPatterns` / `productContext` 写入 VC-5～9 与资产/算力边界。
+- UI 文案：使用台/成长台不再以「训练模型」为主叙事；强调认知资产与专属验收题。
+- `AgentRecord.evalSuite` + `resolveEvalSuite` / `MACRO_EVAL_QUESTIONS` / 从 learningGoals 生成。
+- growth-proof API 按 Agent 专属题集评测；创建表单可填验收题。
+- DW-1 与 MACRO-1 题集分离；旧 registry 无 evalSuite 时 hydrate 回退。
+
+### 已完成（VC-7 Growth Charter）
+
+- `src/platform/growthCharter.ts`：编译 / 确认 / 进度摘要；legacy hydrate。
+- `AgentRecord.charter`；create 带 charter 时强制 `charterConfirmed=true`。
+- API：`POST /api/agents/charter/draft`；创建写入确认后的宪章。
+- UI：两步创建向导；Lab 详情展示价值目标 / 课程 / 验收题。
+- 种子 DW-1 / MACRO-1 带完整 Charter；验证：`npm test` **99/99**；observatory build 通过。
+
+### 已完成（VC-8 课程驱动 + BYO LLM）
+
+- `planLearningTasks` / `resolveGrowthTopic`；GrowthLoop 接入 charter + growthKind。
+- `advanceCurriculumAfterRun`：有事实入库的课程项 → done。
+- Registry `updateLlm` / `updateCharter`；API llm GET/PUT + probe。
+- UI：创建可选策略与算力；详情算力绑定与健康检查；Ask 展示模型。
+- 验证：`npm test` **104/104**；observatory build 通过。
+
+### 已完成（VC-9 Bundle + 跨模型）
+
+- `agentBundle.ts`：export/import Cognitive Asset；不含模型权重。
+- API：`GET /api/agents/:id/bundle`、`POST /api/agents/bundle/import`、`POST .../cross-model-check`。
+- UI：详情导出/跨模型校验；列表导入 Bundle；Workspace 文案强化资产消费。
+- 验证：`npm test` **108/108**；observatory build 通过。
+
+### 已完成（Design Director + Lab IA 改版）
+
+- 升级 `.cursor/rules/roles_designer.mdc` 为 Design Director（JTBD / IA / 否决权 / Evo 约束）。
+- 充实 `memory-bank/designSystem.md`：双表面语义、Lab 信息架构、anti-patterns、token 约定。
+- `/lab`：名册主列 + 编排侧栏；协作/自治/审核互斥 Tab；协作结果默认折叠。
+- `/lab/agents/:id`：概览条 + 证明/知识/培养/设置分区；避免模块雪崩。
+- 验证：`build:observatory` 通过。
+
+### 已完成（Lab 视觉纠偏 — 轻重 / 溢出 / 留白）
+
+- 名册升为整块主面板；编排降为 320px 次栏（更轻背景 + 内部滚动）。
+- 审核：2 行截断 + 展开全文；容器 `min-width:0` / `overflow` 防冲出。
+- `app-shell` 拓宽至 ~1680，Lab 用满宽度，去掉无意义大留白。
+- 去掉说明书式页标题；详情概览压缩；名册资产指标降权并显示相对更新时间。
+- 验证：`build:observatory` 通过。
+
 ### 下一步建议
 
-1. 真实搜索下端到端验证协作、autonomy tick 与成长对比。
-2. push / 开 PR。
-3. 可选：Workspace「写一版」报道；每 Agent Neo4j 命名空间；ANN。
+1. 浏览器验收 Lab 新布局（375 / 1280）。
+2. 真实搜索端到端再验协作 / 自治 / Bundle 往返。
+3. push / 开 PR（若需要）。
 
 ### 技术债与风险
 
 - 官方站点正文抽取与来源排序仍需更大真实样本集校准。
 - Neo4j 默认未开；多 Agent 尚未独立 Neo4j 命名空间。
 - 协作合成简报仍为模板拼接；ANN 未接入。
-- Lab/Workspace UI 已收口，但真实流量下的视觉与性能仍待验收。
+- Lab 详情概览仍含资产规模指标板；任务证明在「证明」Tab（需用户教育）。

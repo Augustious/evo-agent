@@ -2,6 +2,14 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
 import type { AgentRecord, CreateAgentInput } from "./agentRecord.js";
+import {
+  charterFromLegacyAgent,
+  compileGrowthCharter,
+  confirmGrowthCharter,
+  learningGoalsFromCharter,
+  normalizeCharter
+} from "./growthCharter.js";
+import { resolveEvalSuite } from "./growthProof.js";
 import { buildDefaultAgentSeeds } from "./seedAgents.js";
 
 export class FileAgentRegistry {
@@ -28,11 +36,14 @@ export class FileAgentRegistry {
   }
 
   list(): AgentRecord[] {
-    return [...this.agents.values()].sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+    return [...this.agents.values()]
+      .map((agent) => hydrateAgentRecord(agent))
+      .sort((left, right) => left.createdAt.localeCompare(right.createdAt));
   }
 
   get(agentId: string): AgentRecord | undefined {
-    return this.agents.get(agentId);
+    const record = this.agents.get(agentId);
+    return record ? hydrateAgentRecord(record) : undefined;
   }
 
   async create(input: CreateAgentInput): Promise<AgentRecord> {
@@ -44,17 +55,54 @@ export class FileAgentRegistry {
       throw new Error(`agent already exists: ${id}`);
     }
 
+    const domain = input.domain.trim();
+    const persona = input.persona.trim();
+    const learningGoals = nonEmpty(input.learningGoals, [`持续学习：${domain}`]);
+
+    if (input.charter && input.charterConfirmed !== true) {
+      throw new Error("charter must be confirmed before create (set charterConfirmed=true)");
+    }
+
     const now = new Date().toISOString();
+    const drafted = input.charter
+      ? normalizeCharter(input.charter, domain)
+      : compileGrowthCharter({
+          agentId: id,
+          domain,
+          persona,
+          learningGoals,
+          evalSuite: input.evalSuite,
+          compiledFrom: "draft"
+        });
+
+    // Scripts/API without UI may omit charter; compiling from fields counts as implicit confirm.
+    const charter =
+      input.charterConfirmed === true || !input.charter
+        ? confirmGrowthCharter(drafted, now)
+        : drafted;
+
+    const evalSuite = resolveEvalSuite({
+      agentId: id,
+      evalSuite: input.evalSuite ?? charter.evalSuite,
+      learningGoals,
+      domain
+    });
+    const syncedCharter = { ...charter, evalSuite };
+    const syncedGoals =
+      learningGoals.length > 0 ? learningGoals : learningGoalsFromCharter(syncedCharter);
+
     const record: AgentRecord = {
       id,
       name: input.name.trim(),
       shortName: input.shortName.trim(),
-      domain: input.domain.trim(),
-      persona: input.persona.trim(),
+      domain,
+      persona,
       boundaries: nonEmpty(input.boundaries, ["保持领域边界", "关键结论必须可追溯到来源"]),
       forbiddenActions: nonEmpty(input.forbiddenActions, ["不得输出确定性投资建议", "不得保存 API Key"]),
       reportingPrinciples: nonEmpty(input.reportingPrinciples, ["来源透明", "结论带置信度"]),
-      learningGoals: nonEmpty(input.learningGoals, [`持续学习：${input.domain.trim()}`]),
+      learningGoals: syncedGoals,
+      evalSuite,
+      charter: syncedCharter,
       growthKind: input.growthKind ?? "news_research",
       llm: input.llm ?? { provider: "env_default" },
       memoryFile: `data/agents/${id}/memory.json`,
@@ -67,10 +115,59 @@ export class FileAgentRegistry {
     if (!record.name || !record.shortName || !record.domain || !record.persona) {
       throw new Error("name, shortName, domain and persona are required");
     }
+    if (!record.charter.confirmedAt) {
+      throw new Error("growth charter is not confirmed");
+    }
 
     this.agents.set(record.id, record);
     await this.persist();
     return record;
+  }
+
+  async updateLlm(agentId: string, llm: AgentRecord["llm"]): Promise<AgentRecord> {
+    const existing = this.agents.get(agentId);
+    if (!existing) {
+      throw new Error(`agent not found: ${agentId}`);
+    }
+    const provider = llm.provider;
+    if (provider !== "env_default" && provider !== "ollama" && provider !== "openai_compatible") {
+      throw new Error("llm.provider must be env_default | ollama | openai_compatible");
+    }
+    const next: AgentRecord = {
+      ...hydrateAgentRecord(existing),
+      llm: {
+        provider,
+        model: llm.model?.trim() || undefined,
+        baseUrl: llm.baseUrl?.trim() || undefined,
+        apiKeyEnv: llm.apiKeyEnv?.trim() || undefined
+      },
+      updatedAt: new Date().toISOString()
+    };
+    this.agents.set(agentId, next);
+    await this.persist();
+    return next;
+  }
+
+  async updateCharter(agentId: string, charter: AgentRecord["charter"]): Promise<AgentRecord> {
+    const existing = this.agents.get(agentId);
+    if (!existing) {
+      throw new Error(`agent not found: ${agentId}`);
+    }
+    const hydrated = hydrateAgentRecord(existing);
+    const nextCharter = normalizeCharter(charter, hydrated.domain);
+    const next: AgentRecord = {
+      ...hydrated,
+      charter: nextCharter,
+      evalSuite: nextCharter.evalSuite,
+      learningGoals:
+        hydrated.learningGoals.length > 0
+          ? hydrated.learningGoals
+          : learningGoalsFromCharter(nextCharter),
+      updatedAt: new Date().toISOString()
+    };
+    this.agents.set(agentId, next);
+    await this.persist();
+    return next;
   }
 
   async persist(): Promise<void> {
@@ -104,6 +201,41 @@ async function readRegistryFile(filePath: string): Promise<AgentRecord[]> {
     }
     throw error;
   }
+}
+
+function hydrateAgentRecord(record: AgentRecord): AgentRecord {
+  const evalSuite = resolveEvalSuite({
+    agentId: record.id,
+    evalSuite: record.evalSuite ?? record.charter?.evalSuite,
+    learningGoals: record.learningGoals,
+    domain: record.domain
+  });
+  const charter = record.charter
+    ? normalizeCharter(
+        {
+          ...record.charter,
+          evalSuite: record.charter.evalSuite?.length ? record.charter.evalSuite : evalSuite
+        },
+        record.domain
+      )
+    : charterFromLegacyAgent({
+        agentId: record.id,
+        domain: record.domain,
+        persona: record.persona,
+        learningGoals: record.learningGoals,
+        evalSuite
+      });
+
+  return {
+    ...record,
+    evalSuite: charter.evalSuite.length > 0 ? charter.evalSuite : evalSuite,
+    charter: {
+      ...charter,
+      evalSuite: charter.evalSuite.length > 0 ? charter.evalSuite : evalSuite
+    },
+    learningGoals:
+      record.learningGoals?.length > 0 ? record.learningGoals : learningGoalsFromCharter(charter)
+  };
 }
 
 function isAgentRecord(value: unknown): value is AgentRecord {

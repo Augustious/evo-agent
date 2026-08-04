@@ -39,6 +39,13 @@ describe("agent registry", () => {
       assert.equal(created.memoryFile, "data/agents/semi-1/memory.json");
       assert.equal(created.graphFile, "data/agents/semi-1/graph.json");
       assert.equal(created.growthRunsFile, "data/agents/semi-1/growth-runs.json");
+      assert.equal(created.evalSuite.length, 1);
+      assert.equal(created.evalSuite[0]?.question, "Map foundries and materials suppliers");
+      assert.ok(created.charter.confirmedAt);
+      assert.equal(created.charter.curriculum[0]?.topic, "Map foundries and materials suppliers");
+      assert.ok(registry.get("dw-1")?.evalSuite.some((item) => item.id === "fed-asia"));
+      assert.ok(registry.get("macro-1")?.evalSuite.some((item) => item.id === "fiscal-stance"));
+      assert.ok(registry.get("dw-1")?.charter.valueOutcomes.length);
       assert.equal(registry.list().length, 3);
       await assert.rejects(
         () =>

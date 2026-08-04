@@ -3,6 +3,8 @@
  * Vertical agents (e.g. DW-1) adapt into these shapes; UI must not depend on news-domain types.
  */
 
+import type { AgentLlmBinding } from "./agentRecord.js";
+import type { GrowthCharter } from "./growthCharter.js";
 import type { GrowthRunRecord } from "./growthLoopTypes.js";
 
 export type AgentRuntimeStatus = "idle" | "learning" | "blocked" | "failed";
@@ -54,6 +56,10 @@ export interface AgentDetail {
   timeline: GrowthTimelineEvent[];
   recentOutputs: AgentOutputSummary[];
   learningFocus: string[];
+  /** VC-7 Growth Charter when available on the agent record. */
+  charter?: GrowthCharter;
+  /** VC-8 Compute binding (no secrets). */
+  llm?: AgentLlmBinding;
   activeRunId?: string;
   growthRuns: GrowthRunRecord[];
 }
