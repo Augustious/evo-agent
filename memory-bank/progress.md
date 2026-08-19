@@ -111,11 +111,10 @@
 
 ### 当前项目状态
 
-- 项目已从纯文档阶段进入可测试核心库阶段。
-- DW-1 已具备单 Agent MVP 核心领域能力，并补齐「基于记忆的问答」闭环缺口。
-- 当前已实现真实搜索 API 与网页解析适配器，并使用 Tavily 完成外网冒烟测试。
-- 当前已接入本地 Ollama LLM adapter，并完成真实 LLM 冒烟测试。
-- 当前已接入文件型持久化记忆层、记忆优先问答，以及零依赖交互式静态 HTML 审阅面板；仍未接入向量数据库、图数据库或正式 React UI。
+- Phase 1 MVP 最小闭环已完成；**Phase 2A/2B/2C 主路径已落地**。
+- DW-1：记忆问答、受控补搜、File/Neo4j Graph、Reviewer、Observatory、可调度 GrowthLoop。
+- Tavily 真实成长已验证；`npm test` 79/79。
+- 下一步：Neo4j 真实部署冒烟（可选）或进入 **Phase 3 平台化**。
 
 ### 已完成（续：轻量向量检索）
 
@@ -162,17 +161,275 @@
 - 审阅面板新增「轻量 GraphRAG」区与实体计数指标。
 - `smoke:dw1-graph` 通过；`npm test` 64/64。
 
+### 已完成（续：图谱证据并入问答）
+
+- `answerFromMemory` / 受控补搜 / `qa:server` 透传 `graph`。
+- 回答正文新增【图谱证据】；`MemoryAnswer.graphEvidence` 结构化返回。
+- 仅图谱命中时标记 `partial`，并提示需补齐可核验事实。
+- `graphMinScore` 默认 0.25，避免 `the` 等停用词造成误命中。
+- `npm test` 66/66；`smoke:dw1-memory-qa` 通过。
+
+### 已完成（续：LLM 图谱抽取）
+
+- 新增 `graphLlmExtraction.ts`：`extractGraphCandidatesWithLlm` / `parseGraphExtraction` / `ingestFactsIntoGraphWithLlm`。
+- 策略：启发式保底 + LLM 增强；失败不阻断主流程（`llm_fallback`）。
+- `smoke:dw1-graph-llm`；`qa:server` 支持 `DW1_GRAPH_LLM=true`。
+- 真实本地模型冒烟：method=`mixed`，entities=7，LLM applied entities=4 / relations=2。
+- `npm test` 70/70。
+
+### 已完成（续：审阅面板图谱命中）
+
+- `ReviewMemoryQaSnapshot.graphEvidence` + `ReviewMemoryQaGraphHitView`。
+- 静态审阅面板新增「图谱命中」表与 `data-qa-filter="graph"` 筛选。
+- `smoke:dw1-review` 接入 `InMemoryGraphStore`，验证 graphHits=2。
+- `qa:server` 的 `toReviewMemoryQaSnapshot(lastAnswer)` 自动带上图谱命中。
+- 已提交：`d4cecd6`（分支 `cursor/dw1-memory-qa-graphrag`）。
+
+### 已完成（续：Phase 2 文档对齐）
+
+- 审阅 `projectBrief.md`：确认 Phase 1 最小闭环已达成，方向未偏离「自进化平台」；过时决策（React 暂缓、Neo4j 后置）已纠正。
+- 重写阶段目标：Phase 1 完成 / Phase 2 近期 / Phase 3 平台化 / Phase 4 自治协作。
+- 用户确认：UI = Vite + React；优先级 = 2A Observatory → 2C DW-1 学习循环 → 2B Neo4j/审核质检。
+- 同步更新：`activeContext.md`、`productContext.md`、`systemPatterns.md`、`techContext.md`、本文件。
+
+### 已完成（续：Phase 2A 成长观察台）
+
+- 新增 `src/platform/`：平台只读成长快照类型与组装逻辑（不绑定财经语义）。
+- 新增 DW-1 观察适配：`listRegisteredAgentSummaries` / `getDw1AgentDetail`。
+- 扩展 `qa:server`：`GET /api/agents`、`GET /api/agents/:id`，CORS 支持 Observatory。
+- 新增 `apps/observatory`（Vite + React + React Router）：Agent 列表、详情、成长指标、时间线、有效输出。
+- 根脚本：`dev:observatory` / `build:observatory`。
+- 验证：`npm test` 73/73；观察台 production build 通过；API 读取现有 memory/graph/smoke history 成功。
+
+### 已完成（续：Phase 2C DW-1 自我学习循环）
+
+- 新增 `src/dw1/growthLoop.ts`：`runDw1GrowthCycle()`（任务规划 → 有限轮探索 → 记忆/图谱入库 → 报道）。
+- 新增 `src/platform/growthLoopTypes.ts` / `growthRunStore.ts`：成长运行记录与落盘。
+- 扩展观察快照：时间线/输出/焦点纳入 growth runs；Agent 状态可显示 `learning`。
+- API：`POST /api/agents/dw-1/growth/runs`、`GET /api/agents/dw-1/growth/runs`。
+- Observatory：详情页可启动成长循环，展示轮次增量与报告。
+- 验证：`npm test` 75/75；`build:observatory` 通过。
+
+### 已完成（续：Phase 2B Neo4j / 审核质检）
+
+- 新增 `src/dw1/reviewer.ts`：入库前规则质检（reject / flag / pass）。
+- 成长循环、受控补搜、qa:server 图谱写入前接入 Reviewer。
+- 新增 `Neo4jGraphStore`（neo4j-driver）与 `openGraphStoreFromEnv()`；失败自动 File fallback。
+- 依赖：`neo4j-driver`；`.env.example` 增加 `DW1_GRAPH_BACKEND` / `NEO4J_*`。
+- 验证：`npm test` 79/79；Tavily 真实成长循环此前已通过。
+
+### 已完成（续：Docker Neo4j 真实冒烟）
+
+- 新增 `docker-compose.neo4j.yml`（neo4j:5-community，端口 7474/7687）。
+- 新增 `smoke:dw1-neo4j`：写实体/关系、冲突保留、retrieve、重开读回。
+- 结果：**PASSED**（entities=2, relations=2, conflict preserved, retrieve hits=2）。
+- 工厂 `DW1_GRAPH_BACKEND=neo4j` 可成功打开 neo4j 后端。
+
+### Phase 2 状态
+
+- 2A Observatory ✅
+- 2C GrowthLoop ✅（含 Tavily 真实成长）
+- 2B Neo4j 适配 + Reviewer ✅（含 Docker 真实连通冒烟）
+
 ### 下一步建议
 
-1. 可选：LLM 增强实体/关系抽取，再评估 Neo4j。
-2. 可选：图谱检索并入记忆问答正文证据段。
-3. 继续暂缓 React/Shadcn，除非出现图表、多页路由或第二 Agent UI。
+1. Phase 3：Agent Registry、独立 LLM 绑定、第二垂直 Agent。
+2. 工程可选：push / 开 PR；成长 POST 改为异步。
+3. 可选：LLM 审核通道增强；ANN 向量库评估。
 
 ### 技术债与风险
 
 - 官方站点正文抽取已有明显改善，但仍需要跨站点样本集验证。
 - 来源排序已有时效性和社交降权，但仍应在更大真实样本集上校准权重。
 - 本地确定性向量适合离线测试，真实释义召回应使用 `DW1_EMBEDDING_PROVIDER=ollama`。
-- `FileRagStore` / `FileGraphStore` 适合 MVP；规模上来后需 ANN / 图数据库。
-- 图谱抽取当前为启发式，召回与类型精度有限。
+- Neo4j 适配器已就绪，但默认仍 File；生产需明确部署与备份策略。
+- Reviewer 当前为规则质检；LLM 审核角色可继续增强。
 - 真实补搜默认依赖搜索 snippet/raw，质量低于整页解析路径。
+- 成长循环 POST 当前同步等待完成；长任务可后续改为异步 + 轮询。
+- ANN 向量库仍未接入，规模上来后再评估。
+
+### 已完成（续：Phase 3 LLM 绑定 + 异步成长）
+
+- `createLlmClientFromBinding()`：按 Agent Registry 的 provider/model/baseUrl/apiKeyEnv 解析 LLM。
+- GrowthLoop 支持注入 LLM 做启发式+LLM 事实合并；run 记录写入 `llm` 元数据。
+- 成长 API 改为异步：POST 返回 202/`running`，后台执行并 upsert；新增 GET `/growth/runs/:runId`。
+- Observatory 提交后轮询至 completed/failed。
+- 验证：HTTP 202 → poll completed（macro-1 记忆 21→49）；`npm test` 83/83。
+
+### 已完成（续：Phase 4 自治与协作）
+
+- **4D 能力分级**：`assertCapabilityAllowed`；允许 read/search/learn/collaborate；硬拒 publish/trade/external_write。
+- **4A 协作**：`runCollaborationJob`（证据 + 背景 Agent → 合成简报）；API `GET/POST /api/collaboration/jobs`（202 异步）；成长 run 落盘。
+- **4B 有限自治**：`planAutonomyTick` + `GET/POST /api/autonomy` + `POST /api/autonomy/tick`（可 force）。
+- **4C 审核队列**：成长 flagged → `needs_review`；可选 LLM 仅 escalate；`GET/POST /api/review-queue`。
+- Observatory 首页 `Phase4Panel`：协作 / 自治 / 审核队列。
+- 验证：`npm test` **87/87**；`build:observatory` 通过。
+
+### 已完成（续：Workspace / Growth Lab 双表面）
+
+- 顶栏「使用 | 成长」；默认 `/workspace`。
+- Agent 名片/选择条：场景句、问一下 / 看成长证明。
+- `POST /api/agents/:id/ask`、`GET /api/workspace/catalog`。
+- 成长证明：`GET/POST /api/agents/:id/growth-proof`（baseline / compare，5 道固定验收题）。
+- `npm run smoke:workspace-ux`：学习后评测题明显改善（improvedQuestions=4）。
+- 验证：`npm test` **91/91**；observatory build 通过。
+
+### 已完成（续：UI 视觉收口）
+
+- Workspace：左栏 Agent 选择 + 大问答区；字体 Fraunces / Manrope。
+- Lab：内容柱 `max-width: 880` 居中；协作窄卡（证据/背景配对槽）+ 结果限高；自治\|审核双列。
+- Lab 详情：成长图谱（雷达）+ 知识图谱 SVG（`GET /api/agents/:id/graph`）。
+- Judgment Memory + 定时 autonomy scheduler + `autoReviewMode` 双通道审核（此前 Phase 4 增强）。
+
+### Phase 状态总览
+
+- Phase 1 MVP ✅ · Phase 2A/2B/2C ✅ · Phase 3 Registry/LLM/异步成长 ✅ · Phase 4 协作/自治/审核 ✅
+- 产品双表面 Workspace / Growth Lab ✅
+
+### 价值闭环（VC-5～VC-9）— 2026-08-03 启用
+
+编号从 VC-5 起，避免与 Phase 1–4 / 早期草案混淆。
+
+| 阶段 | 主题 | 状态 |
+|------|------|------|
+| VC-5 | 叙事与资产边界（Asset ≠ Model） | ✅ |
+| VC-6 | 每 Agent 任务证明（evalSuite Task Delta） | ✅ |
+| VC-7 | Growth Charter | ✅ |
+| VC-8 | 课程驱动 GrowthLoop + BYO LLM | ✅ |
+| VC-9 | Bundle + 跨模型验证 | ✅ 本轮 |
+
+### 已完成（VC-5 / VC-6）
+
+- Memory Bank：`activeContext` / `systemPatterns` / `productContext` 写入 VC-5～9 与资产/算力边界。
+- UI 文案：使用台/成长台不再以「训练模型」为主叙事；强调认知资产与专属验收题。
+- `AgentRecord.evalSuite` + `resolveEvalSuite` / `MACRO_EVAL_QUESTIONS` / 从 learningGoals 生成。
+- growth-proof API 按 Agent 专属题集评测；创建表单可填验收题。
+- DW-1 与 MACRO-1 题集分离；旧 registry 无 evalSuite 时 hydrate 回退。
+
+### 已完成（VC-7 Growth Charter）
+
+- `src/platform/growthCharter.ts`：编译 / 确认 / 进度摘要；legacy hydrate。
+- `AgentRecord.charter`；create 带 charter 时强制 `charterConfirmed=true`。
+- API：`POST /api/agents/charter/draft`；创建写入确认后的宪章。
+- UI：两步创建向导；Lab 详情展示价值目标 / 课程 / 验收题。
+- 种子 DW-1 / MACRO-1 带完整 Charter；验证：`npm test` **99/99**；observatory build 通过。
+
+### 已完成（VC-8 课程驱动 + BYO LLM）
+
+- `planLearningTasks` / `resolveGrowthTopic`；GrowthLoop 接入 charter + growthKind。
+- `advanceCurriculumAfterRun`：有事实入库的课程项 → done。
+- Registry `updateLlm` / `updateCharter`；API llm GET/PUT + probe。
+- UI：创建可选策略与算力；详情算力绑定与健康检查；Ask 展示模型。
+- 验证：`npm test` **104/104**；observatory build 通过。
+
+### 已完成（VC-9 Bundle + 跨模型）
+
+- `agentBundle.ts`：export/import Cognitive Asset；不含模型权重。
+- API：`GET /api/agents/:id/bundle`、`POST /api/agents/bundle/import`、`POST .../cross-model-check`。
+- UI：详情导出/跨模型校验；列表导入 Bundle；Workspace 文案强化资产消费。
+- 验证：`npm test` **108/108**；observatory build 通过。
+
+### 已完成（Design Director + Lab IA 改版）
+
+- 升级 `.cursor/rules/roles_designer.mdc` 为 Design Director（JTBD / IA / 否决权 / Evo 约束）。
+- 充实 `memory-bank/designSystem.md`：双表面语义、Lab 信息架构、anti-patterns、token 约定。
+- `/lab`：名册主列 + 编排侧栏；协作/自治/审核互斥 Tab；协作结果默认折叠。
+- `/lab/agents/:id`：概览条 + 证明/知识/培养/设置分区；避免模块雪崩。
+- 验证：`build:observatory` 通过。
+
+### 已完成（Lab 视觉纠偏 — 轻重 / 溢出 / 留白）
+
+- 名册升为整块主面板；编排降为 320px 次栏（更轻背景 + 内部滚动）。
+- 审核：2 行截断 + 展开全文；容器 `min-width:0` / `overflow` 防冲出。
+- `app-shell` 拓宽至 ~1680，Lab 用满宽度，去掉无意义大留白。
+- 去掉说明书式页标题；详情概览压缩；名册资产指标降权并显示相对更新时间。
+- 验证：`build:observatory` 通过。
+
+### 下一步建议
+
+1. 浏览器验收 Lab 新布局（375 / 1280）。
+2. 真实搜索端到端再验协作 / 自治 / Bundle 往返。
+3. push / 开 PR（若需要）。
+
+### 技术债与风险
+
+- 官方站点正文抽取与来源排序仍需更大真实样本集校准。
+- Neo4j 默认未开；多 Agent 尚未独立 Neo4j 命名空间。
+- 协作合成简报仍为模板拼接；ANN 未接入。
+- Lab 详情概览仍含资产规模指标板；任务证明在「证明」Tab（需用户教育）。
+
+## 2026-08-19
+
+### 已完成（TradingKey 白底适配 + 新手流程优化 + 发布包 dry-run）
+
+- 按用户要求从深色终端改为 **TradingKey 风格白底财经信息流**：`--bg #f5f6f8`、白色 panel、浅灰分层、深色正文、细边框；保留金色 EVO/CTA 与红绿涨跌语义。
+- 修正组件配色：图谱节点/标签、growth bar、primary hover、商业化卡片、token secret、状态 pill 在白底下对比度达标。
+- 新手流程优化：Lab 首页增加 3 步流程提示（选择/新建 Agent → 证明认证 → 生成 Token/上架 Bundle）；详情设置 Tab 增加商业化流程提示（EVO → Token → Bundle）。
+- 入口文案更直白：`设置` 改为 `设置/商业化`；`签发 token` 改为 `生成调用 Token`；`上架 Bundle` 改为 `上架到市场`；`导出 Agent Bundle` 改为 `下载资产 Bundle`；`跨模型资产校验` 改为 `验证换模型仍可用`。
+- 发布包准备：`package.json` 增加 `files` 白名单，仅发布 `dist/src`、`README.md`、`openapi/evo-agent-v1.yaml`；`npm pack --dry-run` 从 326 文件降到 125 文件，包体约 100.7kB。
+- 验证：`npm run build:observatory` 通过；`npm test` **132/132**；`npm pack --dry-run` 通过。
+
+### 已完成（TS SDK + Bundle 证书分发市场）
+
+- 新增 `src/sdk/index.ts`：`EvoAgentClient` 封装 `askAgent` / `getAgentCard` / `getOpenApiSpec`；支持注入 fetch，适配浏览器/Node/测试；非 2xx 抛 `EvoAgentApiError(status, body)`。
+- `package.json` 增加 exports：`.`（DW-1）、`./platform`、`./sdk`；`typesVersions` 同步，后续外部应用可 `import { EvoAgentClient } from "evo-agent/sdk"`。
+- 新增 `src/platform/bundleMarket.ts`：`FileBundleMarketStore` 持久化 certified listing + bundle；默认要求 Bundle manifest 含 `EvolutionCertificate` 才能上架，防止未经真实训练证明的资产进入市场。
+- Market listing 暴露：title/summary/domain/assets/evolution/license/price；bundle 下载保留完整 manifest 证书；撤架保留 provenance 但不再可下载。
+- `qa:server` 新增市场管理端点：`GET /api/market/listings`、`POST /api/agents/:id/market/publish`、`GET /api/market/listings/:id/bundle`、`POST /api/market/listings/:id/unpublish`。
+- 新增测试：`tests/sdk.client.test.ts`（SDK Bearer、card/openapi、typed errors、input validation）与 `tests/platform.bundleMarket.test.ts`（证书门槛、证书/资产保留、撤架、内部 uncertified listing）。
+- 验证：`npm test` **132/132**；本轮未新增运行时依赖。
+
+### 已完成（商业化 Lab UI + SDK README）
+
+- 新增 `apps/observatory/src/CommercialPanel.tsx`，接入 `/lab/agents/:id` 的「设置」Tab，作为运维/商业化区块，不污染「证明/培养」主路径。
+- 面板包含三块：API Token（签发/明文一次展示/吊销/token 调用数）、Usage（总调用、Ask 调用、Top buyer、最近调用）、Bundle Market（EVO 门槛提示、上架、下载 Bundle、撤架）。
+- `apps/observatory/src/api.ts` 增加 token/usage/market 前端封装；`App.tsx` 在 settings pane 追加 `CommercialPanel`。
+- `styles.css` 增加深色金融风商业化组件样式：分栏卡片、token secret 高对比块、tabular 计量、移动端单列。
+- 新增 `README.md`：运行方式、token 签发 curl、`EvoAgentClient` 示例、typed error 示例、Marketplace 上架/下载端点说明。
+- 验证：`npm run build:observatory` 通过；`npm test` **132/132**。
+
+### 已完成（Q2 Agent API 产品化）
+
+- 双面分离落地：`/api/*` 管理面（本地）+ `/v1/*` 计费面（Bearer 鉴权 + 计量）。
+- 新增 `src/platform/apiTokens.ts`：per-agent 令牌 `evo_sk_*`，sha256 存储（明文仅签发时返回一次）、吊销、useCount/lastUsedAt。
+- 新增 `src/platform/apiUsage.ts`：`data/agents/api-usage.jsonl` 追加日志 + 读取聚合（byEndpoint/byToken）。
+- 新增 `src/platform/openapiSpec.ts`：OpenAPI 3.1 TS 单源；`openapi/evo-agent-v1.yaml` 阅读版。
+- 端点：`POST /v1/agents/:id/ask`（精简商业化载荷）、`GET /v1/agents/:id/card`（公开名片含 EVO 证书）、`GET /v1/openapi.json`；管理面 `POST/GET /api/agents/:id/tokens`、`POST .../revoke`、`GET .../usage`。
+- CORS 放行 `Authorization` 头。
+- 验证：`npm test` **124/124**（新增 6 个 token/usage 测试）；E2E 冒烟 11 步全过：openapi 200 → 无 token 401 → 签发 201 明文 → card 200 含证书字段 → ask 200 + JSONL 计量落盘 → 跨 agent 403 → 吊销后 403 → 磁盘无明文；冒烟数据已清理。
+- 遗留：8788 验证实例受沙箱限制无法在本会话终止，需用户手动 `lsof -ti tcp:8788 | xargs kill`。
+
+### 已完成（UI 改版：TradingKey 深色金融终端）
+
+- 审计 `styles.css` 全部硬编码：30 处 hex + Fraunces 衬线 + 浅色渐变背景，全部清除。
+- Token 全换：底 `#0d1117` 三层明度面板（`--panel-solid/raised`）、琥珀金 accent `#d9a441`（CTA/选中/EVO 证书）、语义色 `--up` 绿 / `--down` 红 / `--info` 蓝（学习中）、`--accent-ink` 深字配金按钮。
+- 语义落位：idle=绿、learning=蓝、blocked/failed=红；knowledge-chip sufficient/partial/gap = 绿/金/红；证明对比行 delta-chip 涨跌色（`+N` 绿 / 负红）+ 改善行左侧绿条。
+- 顶栏紧凑 sticky 工具栏：EA 金标 + 表面名单行，描述性大标题块移除；名册/问答 sticky 偏移同步调整。
+- 圆角收紧 20→12/8px，面板去常驻阴影（仅交互态），图谱节点/雷达/生长条全部深色适配。
+- 证明面板 JSX：`proof-list` 行加 `data-delta` 涨跌属性 + `delta-chip` 徽章（引用增量 +N / 状态提升）。
+- 字体：index.html 去掉 Fraunces，全站 Manrope + tabular-nums。
+- 验证：`build:observatory` 通过、`npm test` 118/118；浏览器走查 Lab 深色已生效（截图确认徽章/状态色/金色 CTA）。
+- `designSystem.md` token 表已重写为深色主题并记录语义规则。
+
+### 已完成（Q1 进化认证 / 阶段证书）
+
+- 产品确认：Agent 学院模型——入学 Charter → 培养 GrowthLoop → 考核 Task Delta → **发证 EVO 徽章** → 上岗 Bundle/API。命名决策：保留原名 + 独立徽章字段（不改 id/shortName）。
+- 新增 `src/platform/evolution.ts`：`evaluateEvolutionEligibility`（三条件判定，自上次认证后计新证据）、`buildEvolutionCertificate`、`nextEvolutionStage`（evo-1→evo-2）、`evoBadgeLabel`、`normalizeEvolution`。
+- 三条件门槛：①≥1 轮 completed 成长循环且入库事实 >0；②proof comparison ≥1 题 statusImproved 或 citationsDelta>0（快照须新于上次认证）；③课程 done ≥ max(1, ⌈总数/3⌉)。
+- `AgentRecord.evolution` + registry `updateEvolution` 持久化 + hydrate 归一化；Summary/Detail/Catalog 全链路透传。
+- Bundle：manifest 携带证书（导出/导入保留），notes 注明证书随资产走——支撑 Q2 商业化「认证过的训练成果」。
+- API：`GET /api/agents/:id/evolution`（资格预览）、`POST .../evolution/certify`（200 发证 / 409+中文 reasons）；认证后刷新 runtime 缓存。
+- UI：名册行 / Workspace 名片 / 详情概览条 EVO 徽章（琥珀金，tabular-nums）；「证明」Tab 阶段证书区（当前证书 + 三条件清单 ✓/✗ + 申请按钮 + 未达标原因）。
+- 验证：`npm test` **118/118**（新增 10 个进化测试）；`build:observatory` 通过。
+- E2E 冒烟：真实数据 DW-1 正确判为未达标（基线晚于训练 → 无 Task Delta）；临时 Agent evosmoke 全链路 200 发证 → 名册徽章 → Bundle 证书 → 重复认证 409 防护；冒烟数据已清理。
+
+### 待办（用户已确认方向）
+
+1. ~~UI 改版~~ ✅ 已改为 TradingKey 白底财经信息流，并补新手流程入口。
+2. ~~Q2 API/SDK/Market~~ ✅ token + `/v1` + OpenAPI + TS SDK + Bundle 市场已完成。
+3. 待办：提交并创建 PR；浏览器补走查 Workspace / 详情设置商业化面板。
+
+### 技术债与风险（新增）
+
+- 进化认证阈值（课程 1/3）为经验值，需在真实使用中校准。
+- 证书暂无密码学签名；Bundle 分发场景需后续加签防篡改。

@@ -1,12 +1,14 @@
 import type { EmbeddingClient } from "./embeddings.js";
-import { extractFactsFromSources } from "./factVerification.js";
+import { extractFactsFromSources, verifyFacts } from "./factVerification.js";
 import {
   answerFromMemory,
   answerFromMemorySemantic,
+  type GraphRetriever,
   type MemoryQaOptions,
   type MemoryRetriever
 } from "./memoryQa.js";
 import { selectSourcesForLlm } from "./pageQuality.js";
+import { reviewFactsForIngest, summarizeReviewReport } from "./reviewer.js";
 import { collectSources } from "./sourcePipeline.js";
 import type {
   ExtractedFact,
@@ -43,6 +45,7 @@ export interface ControlledResearchInput {
   memory: WritableMemoryStore;
   searchAdapter: SearchAdapter;
   sources?: SourceDocument[];
+  graph?: GraphRetriever;
   embedder?: EmbeddingClient;
   options?: ControlledResearchOptions;
 }
@@ -80,6 +83,7 @@ export async function answerWithControlledResearch(
     question,
     memory: input.memory,
     sources: knownSources,
+    graph: input.graph,
     embedder: input.embedder,
     useSemanticMemory: options.useSemanticMemory,
     memoryQa: options.memoryQa
@@ -141,19 +145,26 @@ export async function answerWithControlledResearch(
           }
 
           const facts = extractFactsFromSources(accepted);
-          input.memory.addMany(accepted, facts);
+          const verificationResults = verifyFacts(facts);
+          const review = reviewFactsForIngest({
+            facts,
+            sources: accepted,
+            verificationResults
+          });
+          input.memory.addMany(accepted, review.accepted);
           knownSources.push(...accepted);
           newSources.push(...accepted);
-          newFacts.push(...facts);
+          newFacts.push(...review.accepted);
           researchRounds = round;
           researchNotes.push(
-            `第 ${round} 轮补搜：queries=${queries.length}, sources=${accepted.length}, facts=${facts.length}。`
+            `第 ${round} 轮补搜：queries=${queries.length}, sources=${accepted.length}, facts=${facts.length}, ${summarizeReviewReport(review).join(", ")}。`
           );
 
           latest = await answerMemoryFirst({
             question,
             memory: input.memory,
             sources: knownSources,
+            graph: input.graph,
             embedder: input.embedder,
             useSemanticMemory: options.useSemanticMemory,
             memoryQa: options.memoryQa
@@ -189,6 +200,7 @@ async function answerMemoryFirst(input: {
   question: string;
   memory: WritableMemoryStore;
   sources: SourceDocument[];
+  graph?: GraphRetriever;
   embedder?: EmbeddingClient;
   useSemanticMemory: boolean;
   memoryQa?: MemoryQaOptions;
@@ -198,6 +210,7 @@ async function answerMemoryFirst(input: {
       question: input.question,
       memory: input.memory,
       sources: input.sources,
+      graph: input.graph,
       embedder: input.embedder,
       options: input.memoryQa
     });
@@ -207,6 +220,7 @@ async function answerMemoryFirst(input: {
     question: input.question,
     memory: input.memory,
     sources: input.sources,
+    graph: input.graph,
     options: input.memoryQa
   });
 }

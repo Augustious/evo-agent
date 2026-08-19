@@ -1,33 +1,48 @@
 # Active Context
 
-## 当前任务
+## 当前阶段
 
-已完成「导出问答到审阅面板」与「轻量 GraphRAG」：
-- `qa:server` 支持 `POST /export-review`、`GET /review.html`，以及 `/qa` 的 `exportReview`。
-- `FileGraphStore` + `ingestFactsIntoGraph()`；冲突边不覆盖；审阅面板展示图谱快照。
+**价值闭环 VC-5～VC-9 已完成；本轮落地「进化认证」（Agent 学院叙事闭环）。**  
+产品模型确认：**Agent 学院**——入学（Charter）→ 培养（GrowthLoop）→ 考核（Task Delta）→ **发证（EVO 徽章）**→ 上岗（Bundle / API）。
 
-## 已完成决策
+核心战略：平台卖 **Agent 认知资产的成长与证明**；LLM = 可替换算力（BYO）；成果可导出带走。
 
-- 首个垂直 Agent 确认为 Dreamwest-One，简称 DW-1。
-- MVP 先单 Agent 闭环；完整 Neo4j/多 Agent 仍后置。
-- GraphRAG 首版采用零依赖文件图谱，不做复杂可视化。
-- 本地基座模型规范名：`batiai/gemma4-26b:iq4`。
-- React/Shadcn 暂缓。
+## 本轮决策（Q1 进化认证）
 
-## 当前实现要点
+- 命名：**保留原名 + 独立 EVO 徽章字段**（用户拍板），`id`/`shortName` 永不变，证书可叠加 evo-1→evo-2。
+- 判定真实训练（三条件同时满足，自上次认证后计）：①≥1 轮 completed 且有事实入库；②proof comparison ≥1 题改善或引用增加（快照须新于上次认证）；③课程 done ≥ max(1, ⌈总数/3⌉)。
+- 证书载体：`AgentRecord.evolution`（stage/certifiedAt/proofSnapshotId/evidence），随 Bundle manifest 导出，导入保留（资产 provenance）。
+- API：`GET /api/agents/:id/evolution`（资格预览）、`POST .../evolution/certify`（达标发证 200 / 未达标 409+reasons）。
+- UI：名册行 / Workspace 名片 / 详情概览条显示 EVO 徽章；「证明」Tab 内置阶段证书区（证书 + 三条件清单 + 申请按钮）。
 
-- 记忆问答 / 受控补搜 / 轻量向量 / 审阅面板 / `qa:server` / 文件 GraphRAG。
-- 导出审阅：`data/dw1-qa-review.html`（可配 `DW1_QA_REVIEW_FILE`）。
-- 图谱文件：`data/dw1-qa-server-graph.json` / `data/dw1-graph-smoke.json`。
+## 价值闭环路线图
 
-## 验证结果
+| 阶段 | 主题 | 状态 |
+|------|------|------|
+| **VC-5** | 叙事与资产边界 | ✅ |
+| **VC-6** | 每 Agent 任务证明 | ✅ |
+| **VC-7** | Growth Charter | ✅ |
+| **VC-8** | 课程驱动 GrowthLoop + BYO LLM | ✅ |
+| **VC-9** | Bundle + 跨模型验证 | ✅ |
+| **UX** | Design Director + Lab IA | ✅ |
+| **EVO** | 进化认证（阶段证书） | ✅ |
+| **API** | Token + `/v1` + OpenAPI + 计量 | ✅ |
+| **SDK** | TS client SDK | ✅ |
+| **MARKET** | Bundle 证书分发市场 | ✅ |
 
-- `npm test`：64/64 全绿。
-- `smoke:dw1-graph`：entities=6，relations=13，conflict=1。
-- 真实受控补搜与 `qa:server` 此前已验证。
+## 待办（用户已确认方向）
 
-## 当前开放问题
+1. ~~UI 改版~~ ✅ TradingKey 白底财经信息流已上线，并补新手流程入口。
+2. ~~Q2 API 产品化~~ ✅ token 鉴权 + `/v1` + OpenAPI + 计量已上线。
+3. ~~TS SDK + Bundle 市场~~ ✅ `evo-agent/sdk` client + certified bundle marketplace 已上线（132/132 测试）。
+4. ~~商业化 UI + SDK 文档~~ ✅ Lab 设置 Tab 已有 token/usage/market 管理面板；README 已补 SDK/Market 示例。
+5. ~~发布包准备~~ ✅ `files` 白名单 + `npm pack --dry-run` 通过（约 100.7kB）。
+6. 下一步：提交并创建 PR；浏览器补走查 Workspace / 详情设置商业化面板。
 
-- 尚未接入生产级向量库 / Neo4j。
-- 图谱抽取仍为启发式，未接 LLM 实体关系抽取。
-- 正式 React/Shadcn UI 仍暂缓。
+## 运行
+
+```bash
+npm run qa:server
+npm run dev:observatory
+```
+

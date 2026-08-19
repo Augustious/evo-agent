@@ -5,6 +5,35 @@
   "type": "module",
   "main": "dist/src/dw1/index.js",
   "types": "dist/src/dw1/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/src/dw1/index.d.ts",
+      "import": "./dist/src/dw1/index.js"
+    },
+    "./platform": {
+      "types": "./dist/src/platform/index.d.ts",
+      "import": "./dist/src/platform/index.js"
+    },
+    "./sdk": {
+      "types": "./dist/src/sdk/index.d.ts",
+      "import": "./dist/src/sdk/index.js"
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "platform": [
+        "dist/src/platform/index.d.ts"
+      ],
+      "sdk": [
+        "dist/src/sdk/index.d.ts"
+      ]
+    }
+  },
+  "files": [
+    "dist/src",
+    "README.md",
+    "openapi/evo-agent-v1.yaml"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "smoke:dw1-llm-pipeline": "npm run build && node scripts/dw1-llm-pipeline-smoke.mjs",
@@ -16,11 +45,16 @@
     "smoke:dw1-memory-research": "npm run build && node scripts/dw1-memory-research-smoke.mjs",
     "smoke:dw1-memory-research:real": "npm run build && node scripts/dw1-memory-research-real-smoke.mjs",
     "qa:server": "npm run build && node scripts/dw1-qa-server.mjs",
+    "dev:observatory": "npm --prefix apps/observatory run dev",
+    "build:observatory": "npm --prefix apps/observatory run build",
+    "smoke:dw1-neo4j": "npm run build && node scripts/dw1-neo4j-smoke.mjs",
     "smoke:dw1-graph": "npm run build && node scripts/dw1-graph-smoke.mjs",
+    "smoke:dw1-graph-llm": "npm run build && node scripts/dw1-graph-llm-smoke.mjs",
     "smoke:dw1-real:expanded": "npm run build && node scripts/dw1-real-expanded-smoke.mjs",
     "smoke:dw1-real:batch": "npm run build && node scripts/dw1-real-batch-smoke.mjs",
     "smoke:dw1-review": "npm run build && node scripts/dw1-review-smoke.mjs",
     "smoke:dw1-real": "npm run build && node scripts/dw1-real-smoke.mjs",
+    "smoke:workspace-ux": "npm run build && node scripts/workspace-ux-smoke.mjs",
     "test": "npm run build && node --test \"dist/tests/**/*.test.js\""
   },
   "keywords": [
@@ -33,5 +67,8 @@
   "devDependencies": {
     "@types/node": "^26.1.2",
     "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "neo4j-driver": "^6.2.0"
   }
 }
