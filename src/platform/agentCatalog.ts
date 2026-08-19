@@ -1,4 +1,4 @@
-import type { AgentRecord } from "./agentRecord.js";
+import type { AgentRecord, EvolutionCertificate } from "./agentRecord.js";
 import type { AgentDetail, AgentSummary, GrowthMetrics } from "./types.js";
 
 export interface AgentCatalogCard {
@@ -14,6 +14,8 @@ export interface AgentCatalogCard {
   status: AgentSummary["status"];
   metrics: GrowthMetrics;
   growthBadge: string;
+  /** Evolution certificate badge; null until real training is certified. */
+  evolution?: EvolutionCertificate | null;
   latestOutputTitle?: string;
   updatedAt: string;
 }
@@ -45,6 +47,7 @@ export function buildAgentCatalogCard(input: {
     status: input.summary.status,
     metrics: input.summary.metrics,
     growthBadge: deltaHint,
+    evolution: input.record.evolution ?? input.summary.evolution ?? null,
     latestOutputTitle: input.detail?.recentOutputs?.[0]?.title,
     updatedAt: input.summary.updatedAt
   };

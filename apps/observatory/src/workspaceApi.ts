@@ -9,6 +9,20 @@ export interface GrowthMetrics {
   conflictRelations: number;
 }
 
+export interface EvolutionCertificate {
+  stage: string;
+  certifiedAt: string;
+  proofSnapshotId?: string;
+  evidence: {
+    growthRunsCompleted: number;
+    factsIngested: number;
+    taskDeltaImproved: number;
+    citationsDelta: number;
+    curriculumDone: number;
+    curriculumTotal: number;
+  };
+}
+
 export interface AgentCatalogCard {
   id: string;
   name: string;
@@ -22,6 +36,7 @@ export interface AgentCatalogCard {
   status: AgentRuntimeStatus;
   metrics: GrowthMetrics;
   growthBadge: string;
+  evolution?: EvolutionCertificate | null;
   latestOutputTitle?: string;
   updatedAt: string;
 }

@@ -3,7 +3,7 @@
  * Vertical agents (e.g. DW-1) adapt into these shapes; UI must not depend on news-domain types.
  */
 
-import type { AgentLlmBinding } from "./agentRecord.js";
+import type { AgentLlmBinding, EvolutionCertificate } from "./agentRecord.js";
 import type { GrowthCharter } from "./growthCharter.js";
 import type { GrowthRunRecord } from "./growthLoopTypes.js";
 
@@ -25,6 +25,8 @@ export interface AgentSummary {
   domain: string;
   status: AgentRuntimeStatus;
   metrics: GrowthMetrics;
+  /** Evolution certificate badge; null until real training is certified. */
+  evolution?: EvolutionCertificate | null;
   updatedAt: string;
 }
 

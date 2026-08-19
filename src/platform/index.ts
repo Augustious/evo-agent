@@ -18,6 +18,22 @@ export type { Dw1ObservatoryStores } from "./dw1Observatory.js";
 export { FileAgentRegistry } from "./agentRegistry.js";
 export { buildDefaultAgentSeeds } from "./seedAgents.js";
 export {
+  EVOLUTION_CURRICULUM_MIN_RATIO,
+  buildEvolutionCertificate,
+  evaluateEvolutionEligibility,
+  evoBadgeLabel,
+  nextEvolutionStage,
+  normalizeEvolution
+} from "./evolution.js";
+export type { EvolutionEligibility, EvolutionEligibilityInput } from "./evolution.js";
+export { extractBearerToken, FileApiTokenStore, hashApiToken } from "./apiTokens.js";
+export type { ApiTokenCheck, ApiTokenRecord, IssuedApiToken } from "./apiTokens.js";
+export { appendApiUsage, readApiUsage, summarizeApiUsage } from "./apiUsage.js";
+export type { ApiUsageEvent, ApiUsageSummary } from "./apiUsage.js";
+export { buildOpenApiSpec } from "./openapiSpec.js";
+export { FileBundleMarketStore } from "./bundleMarket.js";
+export type { BundleMarketListing, PublishBundleInput } from "./bundleMarket.js";
+export {
   advanceCurriculumAfterRun,
   charterFromLegacyAgent,
   compileGrowthCharter,
@@ -115,7 +131,9 @@ export type {
   AgentLlmProvider,
   AgentRecord,
   AgentRuntimeView,
-  CreateAgentInput
+  CreateAgentInput,
+  EvolutionCertificate,
+  EvolutionEvidence
 } from "./agentRecord.js";
 export { buildAgentCatalogCard } from "./agentCatalog.js";
 export type { AgentCatalogCard } from "./agentCatalog.js";

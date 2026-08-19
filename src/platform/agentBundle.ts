@@ -2,7 +2,13 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
 import type { GraphEntity, GraphRelation, MemoryChunk } from "../dw1/types.js";
-import type { AgentLlmBinding, AgentRecord, CreateAgentInput } from "./agentRecord.js";
+import type {
+  AgentLlmBinding,
+  AgentRecord,
+  CreateAgentInput,
+  EvolutionCertificate
+} from "./agentRecord.js";
+import { normalizeEvolution } from "./evolution.js";
 import type { GrowthCharter } from "./growthCharter.js";
 import { normalizeCharter } from "./growthCharter.js";
 import type { GrowthProofState } from "./growthProof.js";
@@ -25,6 +31,8 @@ export interface AgentBundleManifest {
   growthKind: AgentRecord["growthKind"];
   /** Compute binding without secrets (apiKeyEnv name only). */
   llm: AgentLlmBinding;
+  /** Evolution certificate proves the exported asset passed real training. */
+  evolution?: EvolutionCertificate | null;
 }
 
 export interface AgentBundle {
@@ -87,7 +95,8 @@ export function buildAgentBundle(input: ExportAgentBundleInput): AgentBundle {
         model: record.llm.model,
         baseUrl: record.llm.baseUrl,
         apiKeyEnv: record.llm.apiKeyEnv
-      }
+      },
+      evolution: normalizeEvolution(record.evolution)
     },
     memoryChunks: input.memoryChunks.map((chunk) => ({ ...chunk })),
     graph: {
@@ -98,7 +107,10 @@ export function buildAgentBundle(input: ExportAgentBundleInput): AgentBundle {
     notes: [
       "Cognitive Asset export: memory + graph + charter + proof.",
       "LLM weights are NOT included; bind your own compute after import.",
-      "apiKeyEnv is an environment variable name only — no secret material."
+      "apiKeyEnv is an environment variable name only — no secret material.",
+      input.record.evolution
+        ? `Evolution certificate ${input.record.evolution.stage} certified at ${input.record.evolution.certifiedAt} travels with this bundle.`
+        : "No evolution certificate yet — certify real training before distribution."
     ]
   };
 }
@@ -152,7 +164,8 @@ export function parseAgentBundle(value: unknown): AgentBundle {
         : charter.evalSuite,
       charter,
       growthKind: manifest.growthKind === "general_research" ? "general_research" : "news_research",
-      llm: normalizeLlm(manifest.llm)
+      llm: normalizeLlm(manifest.llm),
+      evolution: normalizeEvolution(manifest.evolution)
     },
     memoryChunks,
     graph: {
@@ -190,7 +203,8 @@ export function toCreateInputFromBundle(
     },
     charterConfirmed: true,
     growthKind: parsed.manifest.growthKind,
-    llm: parsed.manifest.llm
+    llm: parsed.manifest.llm,
+    evolution: parsed.manifest.evolution ?? null
   };
   return {
     createInput,

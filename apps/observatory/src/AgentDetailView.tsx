@@ -119,6 +119,14 @@ export function AgentDetailView({
               <span className="status-pill" data-status={busy ? "learning" : summary.status}>
                 {busy ? STATUS_LABEL.learning : STATUS_LABEL[summary.status]}
               </span>
+              {summary.evolution ? (
+                <span
+                  className="evo-badge"
+                  title={`进化认证于 ${new Date(summary.evolution.certifiedAt).toLocaleString("zh-CN")} · 训练 ${summary.evolution.evidence.growthRunsCompleted} 轮 · 入库事实 ${summary.evolution.evidence.factsIngested} · 验收改善 ${summary.evolution.evidence.taskDeltaImproved} 题`}
+                >
+                  {summary.evolution.stage.toUpperCase()}
+                </span>
+              ) : null}
               {agent.charter ? (
                 <span className="lab-strip-chip">
                   课程 {agent.charter.curriculum.filter((item) => item.status === "done").length}/
@@ -215,7 +223,7 @@ export function AgentDetailView({
               }
             }}
           >
-            导出 Agent Bundle
+            下载资产 Bundle
           </button>
           <button
             className="refresh-btn"
@@ -236,7 +244,7 @@ export function AgentDetailView({
               }
             }}
           >
-            跨模型资产校验
+            验证换模型仍可用
           </button>
         </div>
         {storageNote ? <p className="muted" style={{ marginTop: 10 }}>{storageNote}</p> : null}

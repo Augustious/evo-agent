@@ -6,6 +6,7 @@ import { AgentDetailView } from "./AgentDetailView";
 import { AgentList } from "./AgentList";
 import { AppNav } from "./AppNav";
 import { AskPanel } from "./AskPanel";
+import { CommercialPanel } from "./CommercialPanel";
 import { GrowthMapView } from "./GrowthMapView";
 import { GrowthProofPanel } from "./GrowthProofPanel";
 import { KnowledgeGraphView } from "./KnowledgeGraphView";
@@ -105,6 +106,11 @@ function LabHomePage() {
             {loading ? "刷新中…" : "刷新"}
           </button>
         </div>
+        <ol className="lab-flow-hint" aria-label="新手流程">
+          <li>选择或新建 Agent</li>
+          <li>进入详情完成证明/EVO 认证</li>
+          <li>在设置中生成 Token 或上架 Bundle</li>
+        </ol>
         {loading && !data ? <div className="panel state-block">加载 Agent 列表…</div> : null}
         {error ? (
           <div className="panel state-block" data-tone="error">
@@ -211,12 +217,12 @@ function LabDetailPage() {
                 className={tab === "settings" ? "lab-tab active" : "lab-tab"}
                 onClick={() => setTab("settings")}
               >
-                设置
+                设置/商业化
               </button>
             </div>
             {tab === "proof" ? (
               <div className="lab-detail-pane" role="tabpanel">
-                <GrowthProofPanel agentId={agentId} onProofChange={onProofChange} />
+                <GrowthProofPanel agentId={agentId} onProofChange={onProofChange} onCertified={reload} />
                 <GrowthMapView metrics={data.summary.metrics} proof={proof} />
               </div>
             ) : null}
@@ -232,7 +238,13 @@ function LabDetailPage() {
             ) : null}
             {tab === "settings" ? (
               <div className="lab-detail-pane" role="tabpanel">
+                <ol className="lab-flow-hint lab-flow-hint-compact" aria-label="商业化流程">
+                  <li>先确认 EVO 证书</li>
+                  <li>生成调用 Token</li>
+                  <li>上架带证书 Bundle</li>
+                </ol>
                 <AgentDetailView agent={data} onGrew={reload} pane="settings" showBackLink={false} />
+                <CommercialPanel agent={data} />
               </div>
             ) : null}
           </div>

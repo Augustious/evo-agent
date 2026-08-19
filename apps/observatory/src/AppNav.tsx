@@ -4,13 +4,15 @@ export function AppNav({ mode }: { mode: "workspace" | "lab" }) {
   return (
     <header className={`topbar surface-${mode}`}>
       <div className="brand">
-        <p className="brand-kicker">Evo-Agent</p>
-        <h1>{mode === "workspace" ? "使用台" : "成长台"}</h1>
-        <p>
-          {mode === "workspace"
-            ? "用 Agent 已沉淀的认知资产提问；模型只是可替换算力。"
-            : "培养与证明 Agent 认知资产。"}
-        </p>
+        <span className="brand-mark" aria-hidden="true">
+          EA
+        </span>
+        <div className="brand-text">
+          <span className="brand-name">Evo-Agent</span>
+          <span className="brand-surface">
+            {mode === "workspace" ? "使用台 · 调用认知资产" : "成长台 · 培养与证明"}
+          </span>
+        </div>
       </div>
       <nav className="surface-nav" aria-label="主表面切换">
         <NavLink to="/workspace" className={({ isActive }) => (isActive ? "nav-link active" : "nav-link")}>

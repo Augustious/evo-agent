@@ -25,15 +25,28 @@ Never blur Workspace (use) and Lab (grow).
 
 Defined on `:root` in `styles.css`. Prefer semantic names over raw hex in components.
 
-| Token group | Examples | Usage |
-|-------------|----------|--------|
-| Surface | `--bg`, `--panel`, `--panel-soft`, `--line` | Page / panel / borders |
-| Text | `--ink`, `--muted` | Primary / secondary copy |
-| Accent | `--accent`, `--accent-soft` | Primary CTA, focus, selected |
-| Status | `--ok`, `--warn`, `--danger` (or data-status) | idle / learning / error |
-| Radius | `--radius`, `--radius-sm` | Controls & panels |
-| Shadow | `--shadow` | Elevation sparingly (interactive only) |
-| Type | system stack via CSS; display sparingly | App UI ≠ landing poster |
+**Theme: light TradingKey-style financial information surface, since 2026-08-19.** White content cards on a pale gray page, thin dividers, dense lists, restrained amber actions, and red/green deltas.
+
+| Token | Value | Usage |
+|-------|-------|-------|
+| `--bg` | `#f5f6f8` | Page base |
+| `--panel` / `--panel-solid` / `--panel-raised` | `rgba(255,255,255,.94)` / `#ffffff` / `#f8fafc` | Panel layers: card → input/hover |
+| `--ink` / `--muted` | `#171b22` / `#6b7280` | Primary / secondary copy |
+| `--line` | `#dfe4ea` | Hairline borders only |
+| `--accent` / `--accent-soft` / `--accent-ink` | `#c98b12` amber gold / white CTA text | Brand, primary CTA, selected, EVO certificate |
+| `--up` / `--up-soft` | `#12805c` green | Improved / sufficient / idle / ✓ |
+| `--down` / `--down-soft` | `#c83f4f` red | Regression / conflict / failed / gap / ✗ |
+| `--info` / `--info-soft` | `#256fae` blue | In-progress (learning runs) |
+| `--radius` / `--radius-sm` | `12px` / `8px` | Panels / controls; pills stay 999px |
+| `--shadow` | `0 10px 28px rgba(0,0,0,.38)` | Interactive elevation only |
+| Type | Manrope only (Fraunces removed); `tabular-nums` on every number | Financial scanability |
+
+Semantic rules:
+- Delta chips: green `+N` = improvement, red = regression — never bare numbers.
+- Status pills: idle=green, learning=blue, blocked/failed=red; EVO badge stays amber (shape-distinct: 6px square + dot vs 999px pill).
+- Graph nodes: org `#2f9a6d`, person `#5ea8d8`, market `#d9a441`, label ink `#0d1117` on node.
+- Topbar is sticky and light; content cards sit on pale page chrome.
+- Beginner flow hints should appear before dense work surfaces: Lab home (choose → prove → commercialize), Settings (EVO → Token → Bundle).
 
 Do not invent one-off hex in JSX/CSS modules unless promoting a new token here first.
 
@@ -87,6 +100,19 @@ Avoid infinite equal-weight panels.
 | Status pill | Agent lifecycle only |
 | Toast / inline message | Transient ops feedback under the acting panel |
 | Primary button | One per visible task group |
+| Commercial panel | Settings-only operational surface for token / usage / marketplace; never hero content |
+
+### Commercial Panel
+
+Route: `/lab/agents/:id` → Settings.
+
+Job: turn a certified cognitive asset into a callable/distributable product without disrupting proof/learning flows.
+
+Rules:
+- Token plaintext is shown once in a high-contrast code block.
+- Usage numbers use tabular figures and explicit buyer/endpoint labels.
+- Market publish is disabled until EVO certificate exists; explain the missing prerequisite instead of hiding the action.
+- Listing actions are operational (download/unpublish), so use compact refresh buttons rather than primary CTA except for "上架 Bundle".
 
 ## Anti-patterns (documented failures)
 

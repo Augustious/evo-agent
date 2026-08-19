@@ -1,4 +1,4 @@
-import type { AgentLlmBinding } from "./agentRecord.js";
+import type { AgentLlmBinding, EvolutionCertificate } from "./agentRecord.js";
 import type { GrowthCharter } from "./growthCharter.js";
 import type {
   AgentDetail,
@@ -45,6 +45,7 @@ export interface AgentProfileLike {
   charter?: GrowthCharter;
   learningGoals?: string[];
   llm?: AgentLlmBinding;
+  evolution?: EvolutionCertificate | null;
 }
 
 export interface SmokeRunLike {
@@ -139,6 +140,7 @@ export function buildAgentSummary(input: BuildAgentDetailInput): AgentSummary {
     domain: input.profile.domain,
     status: input.status ?? "idle",
     metrics,
+    evolution: input.profile.evolution ?? null,
     updatedAt: resolveUpdatedAt(input.chunks, input.entities, now)
   };
 }

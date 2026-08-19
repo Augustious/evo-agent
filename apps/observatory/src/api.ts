@@ -9,6 +9,82 @@ export interface GrowthMetrics {
   conflictRelations: number;
 }
 
+export interface EvolutionEvidence {
+  growthRunsCompleted: number;
+  factsIngested: number;
+  taskDeltaImproved: number;
+  citationsDelta: number;
+  curriculumDone: number;
+  curriculumTotal: number;
+}
+
+export interface EvolutionCertificate {
+  stage: string;
+  certifiedAt: string;
+  proofSnapshotId?: string;
+  evidence: EvolutionEvidence;
+}
+
+export interface EvolutionEligibility {
+  eligible: boolean;
+  nextStage: string;
+  reasons: string[];
+  evidence: EvolutionEvidence;
+  proofSnapshotId?: string;
+}
+
+export interface ApiTokenRecord {
+  id: string;
+  agentId: string;
+  label: string;
+  createdAt: string;
+  revokedAt?: string;
+  lastUsedAt?: string;
+  useCount: number;
+}
+
+export interface IssuedApiToken {
+  agentId: string;
+  tokenId: string;
+  label: string;
+  createdAt: string;
+  token: string;
+  note: string;
+}
+
+export interface ApiUsageSummary {
+  agentId: string;
+  totalCalls: number;
+  byEndpoint: Record<string, number>;
+  byToken: Record<string, number>;
+  lastCalledAt?: string;
+  generatedAt: string;
+}
+
+export interface BundleMarketListing {
+  id: string;
+  sourceAgentId: string;
+  agentId: string;
+  shortName: string;
+  name: string;
+  domain: string;
+  title: string;
+  summary: string;
+  certified: boolean;
+  evolution: EvolutionCertificate | null;
+  assets: {
+    memoryChunks: number;
+    graphEntities: number;
+    graphRelations: number;
+    evalQuestions: number;
+  };
+  license: string;
+  priceCents?: number;
+  currency?: string;
+  publishedAt: string;
+  unpublishedAt?: string;
+}
+
 export interface AgentSummary {
   id: string;
   name: string;
@@ -16,6 +92,7 @@ export interface AgentSummary {
   domain: string;
   status: AgentRuntimeStatus;
   metrics: GrowthMetrics;
+  evolution?: EvolutionCertificate | null;
   updatedAt: string;
 }
 
@@ -350,6 +427,141 @@ export async function probeAgentLlm(
     throw new Error(data.error || (await readError(response)));
   }
   return data.probe;
+}
+
+export async function fetchEvolution(agentId: string): Promise<{
+  evolution: EvolutionCertificate | null;
+  eligibility: EvolutionEligibility;
+}> {
+  const response = await fetch(`/api/agents/${encodeURIComponent(agentId)}/evolution`);
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  return response.json() as Promise<{
+    evolution: EvolutionCertificate | null;
+    eligibility: EvolutionEligibility;
+  }>;
+}
+
+export async function certifyEvolution(agentId: string): Promise<{
+  evolution: EvolutionCertificate | null;
+  eligibility: EvolutionEligibility;
+}> {
+  const response = await fetch(`/api/agents/${encodeURIComponent(agentId)}/evolution/certify`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({})
+  });
+  const data = (await response.json()) as {
+    evolution?: EvolutionCertificate | null;
+    eligibility?: EvolutionEligibility;
+    error?: string;
+  };
+  if (!response.ok) {
+    const reasons = data.eligibility?.reasons?.join("；");
+    throw new EvolutionCertifyError(data.error || `HTTP ${response.status}`, data.eligibility ?? null, reasons);
+  }
+  return {
+    evolution: data.evolution ?? null,
+    eligibility: data.eligibility as EvolutionEligibility
+  };
+}
+
+export class EvolutionCertifyError extends Error {
+  constructor(
+    message: string,
+    public readonly eligibility: EvolutionEligibility | null,
+    public readonly reasons?: string
+  ) {
+    super(message);
+    this.name = "EvolutionCertifyError";
+  }
+}
+
+export async function fetchApiTokens(agentId: string): Promise<ApiTokenRecord[]> {
+  const response = await fetch(`/api/agents/${encodeURIComponent(agentId)}/tokens`);
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  const data = (await response.json()) as { tokens: ApiTokenRecord[] };
+  return data.tokens;
+}
+
+export async function issueApiToken(agentId: string, label: string): Promise<IssuedApiToken> {
+  const response = await fetch(`/api/agents/${encodeURIComponent(agentId)}/tokens`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ label })
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  return response.json() as Promise<IssuedApiToken>;
+}
+
+export async function revokeApiToken(agentId: string, tokenId: string): Promise<ApiTokenRecord> {
+  const response = await fetch(
+    `/api/agents/${encodeURIComponent(agentId)}/tokens/${encodeURIComponent(tokenId)}/revoke`,
+    { method: "POST" }
+  );
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  const data = (await response.json()) as { token: ApiTokenRecord };
+  return data.token;
+}
+
+export async function fetchApiUsage(agentId: string): Promise<ApiUsageSummary> {
+  const response = await fetch(`/api/agents/${encodeURIComponent(agentId)}/usage`);
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  return response.json() as Promise<ApiUsageSummary>;
+}
+
+export async function fetchMarketListings(includeUnpublished = false): Promise<BundleMarketListing[]> {
+  const response = await fetch(`/api/market/listings${includeUnpublished ? "?includeUnpublished=true" : ""}`);
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  const data = (await response.json()) as { listings: BundleMarketListing[] };
+  return data.listings;
+}
+
+export async function publishAgentToMarket(
+  agentId: string,
+  input: { title?: string; summary?: string; license?: string; priceCents?: number; currency?: string }
+): Promise<BundleMarketListing> {
+  const response = await fetch(`/api/agents/${encodeURIComponent(agentId)}/market/publish`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input)
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  const data = (await response.json()) as { listing: BundleMarketListing };
+  return data.listing;
+}
+
+export async function downloadMarketBundle(listingId: string): Promise<unknown> {
+  const response = await fetch(`/api/market/listings/${encodeURIComponent(listingId)}/bundle`);
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  const data = (await response.json()) as { bundle: unknown };
+  return data.bundle;
+}
+
+export async function unpublishMarketListing(listingId: string): Promise<BundleMarketListing> {
+  const response = await fetch(`/api/market/listings/${encodeURIComponent(listingId)}/unpublish`, {
+    method: "POST"
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+  const data = (await response.json()) as { listing: BundleMarketListing };
+  return data.listing;
 }
 
 async function readError(response: Response): Promise<string> {

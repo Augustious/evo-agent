@@ -5,6 +5,35 @@
   "type": "module",
   "main": "dist/src/dw1/index.js",
   "types": "dist/src/dw1/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/src/dw1/index.d.ts",
+      "import": "./dist/src/dw1/index.js"
+    },
+    "./platform": {
+      "types": "./dist/src/platform/index.d.ts",
+      "import": "./dist/src/platform/index.js"
+    },
+    "./sdk": {
+      "types": "./dist/src/sdk/index.d.ts",
+      "import": "./dist/src/sdk/index.js"
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "platform": [
+        "dist/src/platform/index.d.ts"
+      ],
+      "sdk": [
+        "dist/src/sdk/index.d.ts"
+      ]
+    }
+  },
+  "files": [
+    "dist/src",
+    "README.md",
+    "openapi/evo-agent-v1.yaml"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "smoke:dw1-llm-pipeline": "npm run build && node scripts/dw1-llm-pipeline-smoke.mjs",

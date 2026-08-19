@@ -355,6 +355,14 @@ export function AgentList({
               <Link to={`/lab/agents/${encodeURIComponent(agent.id)}`} className="lab-agent-row">
                 <div className="lab-agent-identity">
                   <span className="agent-code">{agent.shortName}</span>
+                  {agent.evolution ? (
+                    <span
+                      className="evo-badge"
+                      title={`进化认证 ${agent.evolution.stage.toUpperCase()} · ${new Date(agent.evolution.certifiedAt).toLocaleDateString("zh-CN")} · 验收改善 ${agent.evolution.evidence.taskDeltaImproved} 题`}
+                    >
+                      {agent.evolution.stage.toUpperCase()}
+                    </span>
+                  ) : null}
                   <div>
                     <h3>{agent.name}</h3>
                     <p className="agent-meta">

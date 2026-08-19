@@ -357,3 +357,79 @@
 - Neo4j 默认未开；多 Agent 尚未独立 Neo4j 命名空间。
 - 协作合成简报仍为模板拼接；ANN 未接入。
 - Lab 详情概览仍含资产规模指标板；任务证明在「证明」Tab（需用户教育）。
+
+## 2026-08-19
+
+### 已完成（TradingKey 白底适配 + 新手流程优化 + 发布包 dry-run）
+
+- 按用户要求从深色终端改为 **TradingKey 风格白底财经信息流**：`--bg #f5f6f8`、白色 panel、浅灰分层、深色正文、细边框；保留金色 EVO/CTA 与红绿涨跌语义。
+- 修正组件配色：图谱节点/标签、growth bar、primary hover、商业化卡片、token secret、状态 pill 在白底下对比度达标。
+- 新手流程优化：Lab 首页增加 3 步流程提示（选择/新建 Agent → 证明认证 → 生成 Token/上架 Bundle）；详情设置 Tab 增加商业化流程提示（EVO → Token → Bundle）。
+- 入口文案更直白：`设置` 改为 `设置/商业化`；`签发 token` 改为 `生成调用 Token`；`上架 Bundle` 改为 `上架到市场`；`导出 Agent Bundle` 改为 `下载资产 Bundle`；`跨模型资产校验` 改为 `验证换模型仍可用`。
+- 发布包准备：`package.json` 增加 `files` 白名单，仅发布 `dist/src`、`README.md`、`openapi/evo-agent-v1.yaml`；`npm pack --dry-run` 从 326 文件降到 125 文件，包体约 100.7kB。
+- 验证：`npm run build:observatory` 通过；`npm test` **132/132**；`npm pack --dry-run` 通过。
+
+### 已完成（TS SDK + Bundle 证书分发市场）
+
+- 新增 `src/sdk/index.ts`：`EvoAgentClient` 封装 `askAgent` / `getAgentCard` / `getOpenApiSpec`；支持注入 fetch，适配浏览器/Node/测试；非 2xx 抛 `EvoAgentApiError(status, body)`。
+- `package.json` 增加 exports：`.`（DW-1）、`./platform`、`./sdk`；`typesVersions` 同步，后续外部应用可 `import { EvoAgentClient } from "evo-agent/sdk"`。
+- 新增 `src/platform/bundleMarket.ts`：`FileBundleMarketStore` 持久化 certified listing + bundle；默认要求 Bundle manifest 含 `EvolutionCertificate` 才能上架，防止未经真实训练证明的资产进入市场。
+- Market listing 暴露：title/summary/domain/assets/evolution/license/price；bundle 下载保留完整 manifest 证书；撤架保留 provenance 但不再可下载。
+- `qa:server` 新增市场管理端点：`GET /api/market/listings`、`POST /api/agents/:id/market/publish`、`GET /api/market/listings/:id/bundle`、`POST /api/market/listings/:id/unpublish`。
+- 新增测试：`tests/sdk.client.test.ts`（SDK Bearer、card/openapi、typed errors、input validation）与 `tests/platform.bundleMarket.test.ts`（证书门槛、证书/资产保留、撤架、内部 uncertified listing）。
+- 验证：`npm test` **132/132**；本轮未新增运行时依赖。
+
+### 已完成（商业化 Lab UI + SDK README）
+
+- 新增 `apps/observatory/src/CommercialPanel.tsx`，接入 `/lab/agents/:id` 的「设置」Tab，作为运维/商业化区块，不污染「证明/培养」主路径。
+- 面板包含三块：API Token（签发/明文一次展示/吊销/token 调用数）、Usage（总调用、Ask 调用、Top buyer、最近调用）、Bundle Market（EVO 门槛提示、上架、下载 Bundle、撤架）。
+- `apps/observatory/src/api.ts` 增加 token/usage/market 前端封装；`App.tsx` 在 settings pane 追加 `CommercialPanel`。
+- `styles.css` 增加深色金融风商业化组件样式：分栏卡片、token secret 高对比块、tabular 计量、移动端单列。
+- 新增 `README.md`：运行方式、token 签发 curl、`EvoAgentClient` 示例、typed error 示例、Marketplace 上架/下载端点说明。
+- 验证：`npm run build:observatory` 通过；`npm test` **132/132**。
+
+### 已完成（Q2 Agent API 产品化）
+
+- 双面分离落地：`/api/*` 管理面（本地）+ `/v1/*` 计费面（Bearer 鉴权 + 计量）。
+- 新增 `src/platform/apiTokens.ts`：per-agent 令牌 `evo_sk_*`，sha256 存储（明文仅签发时返回一次）、吊销、useCount/lastUsedAt。
+- 新增 `src/platform/apiUsage.ts`：`data/agents/api-usage.jsonl` 追加日志 + 读取聚合（byEndpoint/byToken）。
+- 新增 `src/platform/openapiSpec.ts`：OpenAPI 3.1 TS 单源；`openapi/evo-agent-v1.yaml` 阅读版。
+- 端点：`POST /v1/agents/:id/ask`（精简商业化载荷）、`GET /v1/agents/:id/card`（公开名片含 EVO 证书）、`GET /v1/openapi.json`；管理面 `POST/GET /api/agents/:id/tokens`、`POST .../revoke`、`GET .../usage`。
+- CORS 放行 `Authorization` 头。
+- 验证：`npm test` **124/124**（新增 6 个 token/usage 测试）；E2E 冒烟 11 步全过：openapi 200 → 无 token 401 → 签发 201 明文 → card 200 含证书字段 → ask 200 + JSONL 计量落盘 → 跨 agent 403 → 吊销后 403 → 磁盘无明文；冒烟数据已清理。
+- 遗留：8788 验证实例受沙箱限制无法在本会话终止，需用户手动 `lsof -ti tcp:8788 | xargs kill`。
+
+### 已完成（UI 改版：TradingKey 深色金融终端）
+
+- 审计 `styles.css` 全部硬编码：30 处 hex + Fraunces 衬线 + 浅色渐变背景，全部清除。
+- Token 全换：底 `#0d1117` 三层明度面板（`--panel-solid/raised`）、琥珀金 accent `#d9a441`（CTA/选中/EVO 证书）、语义色 `--up` 绿 / `--down` 红 / `--info` 蓝（学习中）、`--accent-ink` 深字配金按钮。
+- 语义落位：idle=绿、learning=蓝、blocked/failed=红；knowledge-chip sufficient/partial/gap = 绿/金/红；证明对比行 delta-chip 涨跌色（`+N` 绿 / 负红）+ 改善行左侧绿条。
+- 顶栏紧凑 sticky 工具栏：EA 金标 + 表面名单行，描述性大标题块移除；名册/问答 sticky 偏移同步调整。
+- 圆角收紧 20→12/8px，面板去常驻阴影（仅交互态），图谱节点/雷达/生长条全部深色适配。
+- 证明面板 JSX：`proof-list` 行加 `data-delta` 涨跌属性 + `delta-chip` 徽章（引用增量 +N / 状态提升）。
+- 字体：index.html 去掉 Fraunces，全站 Manrope + tabular-nums。
+- 验证：`build:observatory` 通过、`npm test` 118/118；浏览器走查 Lab 深色已生效（截图确认徽章/状态色/金色 CTA）。
+- `designSystem.md` token 表已重写为深色主题并记录语义规则。
+
+### 已完成（Q1 进化认证 / 阶段证书）
+
+- 产品确认：Agent 学院模型——入学 Charter → 培养 GrowthLoop → 考核 Task Delta → **发证 EVO 徽章** → 上岗 Bundle/API。命名决策：保留原名 + 独立徽章字段（不改 id/shortName）。
+- 新增 `src/platform/evolution.ts`：`evaluateEvolutionEligibility`（三条件判定，自上次认证后计新证据）、`buildEvolutionCertificate`、`nextEvolutionStage`（evo-1→evo-2）、`evoBadgeLabel`、`normalizeEvolution`。
+- 三条件门槛：①≥1 轮 completed 成长循环且入库事实 >0；②proof comparison ≥1 题 statusImproved 或 citationsDelta>0（快照须新于上次认证）；③课程 done ≥ max(1, ⌈总数/3⌉)。
+- `AgentRecord.evolution` + registry `updateEvolution` 持久化 + hydrate 归一化；Summary/Detail/Catalog 全链路透传。
+- Bundle：manifest 携带证书（导出/导入保留），notes 注明证书随资产走——支撑 Q2 商业化「认证过的训练成果」。
+- API：`GET /api/agents/:id/evolution`（资格预览）、`POST .../evolution/certify`（200 发证 / 409+中文 reasons）；认证后刷新 runtime 缓存。
+- UI：名册行 / Workspace 名片 / 详情概览条 EVO 徽章（琥珀金，tabular-nums）；「证明」Tab 阶段证书区（当前证书 + 三条件清单 ✓/✗ + 申请按钮 + 未达标原因）。
+- 验证：`npm test` **118/118**（新增 10 个进化测试）；`build:observatory` 通过。
+- E2E 冒烟：真实数据 DW-1 正确判为未达标（基线晚于训练 → 无 Task Delta）；临时 Agent evosmoke 全链路 200 发证 → 名册徽章 → Bundle 证书 → 重复认证 409 防护；冒烟数据已清理。
+
+### 待办（用户已确认方向）
+
+1. ~~UI 改版~~ ✅ 已改为 TradingKey 白底财经信息流，并补新手流程入口。
+2. ~~Q2 API/SDK/Market~~ ✅ token + `/v1` + OpenAPI + TS SDK + Bundle 市场已完成。
+3. 待办：提交并创建 PR；浏览器补走查 Workspace / 详情设置商业化面板。
+
+### 技术债与风险（新增）
+
+- 进化认证阈值（课程 1/3）为经验值，需在真实使用中校准。
+- 证书暂无密码学签名；Bundle 分发场景需后续加签防篡改。

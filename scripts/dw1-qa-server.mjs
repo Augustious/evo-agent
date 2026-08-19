@@ -23,21 +23,29 @@ import {
 } from "../dist/src/dw1/index.js";
 import {
   FileAgentRegistry,
+  FileApiTokenStore,
+  FileBundleMarketStore,
   advanceCurriculumAfterRun,
+  appendApiUsage,
   assertAssetIndependentOfCompute,
   buildAgentBundle,
   buildAgentCatalogCard,
+  buildEvolutionCertificate,
+  buildOpenApiSpec,
   compareProofSnapshots,
   compileGrowthCharter,
   createLlmClientFromBinding,
   defaultLearningTopic,
   enqueueReviewFlags,
+  evaluateEvolutionEligibility,
+  extractBearerToken,
   isCollaborationJob,
   listAgentSummaries,
   listReviewQueue,
   loadAgentDetail,
   planAutonomyTick,
   probeLlmBinding,
+  readApiUsage,
   readAutonomyState,
   readGrowthProofState,
   readGrowthRuns,
@@ -47,6 +55,7 @@ import {
   resolveGrowthTopic,
   runCollaborationJob,
   snapshotFromMemoryAnswers,
+  summarizeApiUsage,
   summarizeCharterProgress,
   toCreateInputFromBundle,
   updateReviewQueueItem,
@@ -69,6 +78,9 @@ const collaborationJobsFile = process.env.DW1_COLLAB_JOBS_FILE || "data/phase4/c
 const autonomyStateFile = process.env.DW1_AUTONOMY_FILE || "data/phase4/autonomy.json";
 const reviewQueueFile = process.env.DW1_REVIEW_QUEUE_FILE || "data/phase4/review-queue.json";
 const judgmentMemoryFile = process.env.DW1_JUDGMENT_FILE || "data/phase4/judgment-memory.json";
+const apiTokensFile = process.env.DW1_API_TOKENS_FILE || "data/agents/api-tokens.json";
+const apiUsageFile = process.env.DW1_API_USAGE_FILE || "data/agents/api-usage.jsonl";
+const bundleMarketFile = process.env.DW1_BUNDLE_MARKET_FILE || "data/agents/bundle-market.json";
 const allowResearch = process.env.DW1_QA_ALLOW_RESEARCH !== "false";
 const corsOrigin = process.env.DW1_OBSERVATORY_ORIGIN || "http://127.0.0.1:5173";
 
@@ -78,6 +90,8 @@ if (host !== "127.0.0.1" && host !== "localhost") {
 }
 
 const registry = await FileAgentRegistry.open(registryFile);
+const apiTokenStore = await FileApiTokenStore.open(apiTokensFile);
+const bundleMarket = await FileBundleMarketStore.open(bundleMarketFile);
 const parsePages = process.env.DW1_QA_PARSE_PAGES === "true";
 const searchAdapter = allowResearch && (process.env.TAVILY_API_KEY || process.env.SERPER_API_KEY)
   ? parsePages
@@ -121,6 +135,114 @@ const server = createServer(async (req, res) => {
         activeCollabId,
         autonomyTickRunning
       });
+    }
+
+    // ===== Public commercial surface (/v1): bearer auth + usage metering =====
+
+    if (req.method === "GET" && url.pathname === "/v1/openapi.json") {
+      return sendJson(res, 200, buildOpenApiSpec());
+    }
+
+    const v1AgentMatch = url.pathname.match(/^\/v1\/agents\/([^/]+)\/(ask|card)$/);
+    if (v1AgentMatch && (req.method === "POST" || req.method === "GET")) {
+      const agentId = decodeURIComponent(v1AgentMatch[1]);
+      const action = v1AgentMatch[2];
+      const record = registry.get(agentId);
+      if (!record) {
+        return sendJson(res, 404, { error: `agent not found: ${agentId}` });
+      }
+      const check = apiTokenStore.check(agentId, extractBearerToken(req.headers.authorization));
+      if (!check.ok) {
+        return sendJson(res, check.status, { error: check.error });
+      }
+
+      if (action === "card" && req.method === "GET") {
+        const runtime = await getRuntime(agentId);
+        const detail = await loadAgentDetail(record, {
+          status: activeGrowth?.agentId === agentId ? "learning" : "idle",
+          activeRunId: activeGrowth?.agentId === agentId ? activeGrowth.runId : undefined,
+          lastQa: runtime?.lastAnswer
+            ? {
+                question: runtime.lastAnswer.question,
+                answer: runtime.lastAnswer.answer,
+                confidence: runtime.lastAnswer.confidence,
+                knowledgeStatus: runtime.lastAnswer.knowledgeStatus,
+                generatedAt: runtime.lastAnswer.generatedAt
+              }
+            : null
+        });
+        return sendJson(res, 200, {
+          agentId,
+          shortName: record.shortName,
+          name: record.name,
+          domain: record.domain ?? "",
+          status: detail.summary.status,
+          evolution: record.evolution ?? null,
+          assets: {
+            memoryChunks: detail.summary.metrics?.memoryChunks ?? 0,
+            graphEntities: detail.summary.metrics?.graphEntities ?? 0,
+            curriculumDone: detail.summary.metrics?.curriculumDone ?? 0,
+            curriculumTotal: detail.summary.metrics?.curriculumTotal ?? 0
+          },
+          generatedAt: new Date().toISOString()
+        });
+      }
+
+      if (action === "ask" && req.method === "POST") {
+        const startedAt = Date.now();
+        const runtime = await getRuntime(agentId);
+        if (!runtime) {
+          return sendJson(res, 404, { error: `agent not found: ${agentId}` });
+        }
+        const body = await readJsonBody(req);
+        const question = typeof body.question === "string" ? body.question.trim() : "";
+        const research = body.research === true;
+        if (!question) {
+          return sendJson(res, 400, { error: "question is required" });
+        }
+        if (research && !searchAdapter) {
+          return sendJson(res, 503, {
+            error: "Controlled research is unavailable. Configure TAVILY_API_KEY or SERPER_API_KEY, or set research=false."
+          });
+        }
+        const answer = await runAgentAsk(runtime, question, research);
+        runtime.lastAnswer = answer;
+        const llmResolved = createLlmClientFromBinding(runtime.record.llm);
+        apiTokenStore.markUsed(check.record.id);
+        await Promise.all([
+          apiTokenStore.persist(),
+          appendApiUsage(apiUsageFile, {
+            ts: new Date().toISOString(),
+            tokenId: check.record.id,
+            agentId,
+            endpoint: "ask",
+            ms: Date.now() - startedAt,
+            questionChars: question.length,
+            research,
+            knowledgeStatus: answer.knowledgeStatus,
+            status: 200
+          })
+        ]);
+        return sendJson(res, 200, {
+          agentId,
+          question: answer.question,
+          knowledgeStatus: answer.knowledgeStatus,
+          confidence: answer.confidence,
+          answer: answer.answer,
+          knownFromMemory: answer.knownFromMemory,
+          knowledgeGaps: answer.knowledgeGaps,
+          citations: answer.citations,
+          graphEvidence: answer.graphEvidence ?? [],
+          researchPerformed: "researchPerformed" in answer ? answer.researchPerformed : false,
+          llm: {
+            provider: llmResolved.provider,
+            model: llmResolved.model
+          },
+          generatedAt: new Date().toISOString()
+        });
+      }
+
+      return sendJson(res, 405, { error: `method not allowed: ${req.method} ${url.pathname}` });
     }
 
     if (req.method === "GET" && url.pathname === "/api/agents") {
@@ -654,6 +776,68 @@ const server = createServer(async (req, res) => {
       });
     }
 
+    if (req.method === "GET" && url.pathname === "/api/market/listings") {
+      const includeUnpublished = url.searchParams.get("includeUnpublished") === "true";
+      return sendJson(res, 200, {
+        listings: bundleMarket.list({ includeUnpublished }),
+        generatedAt: new Date().toISOString()
+      });
+    }
+
+    const marketPublishMatch = url.pathname.match(/^\/api\/agents\/([^/]+)\/market\/publish$/);
+    if (req.method === "POST" && marketPublishMatch) {
+      const agentId = decodeURIComponent(marketPublishMatch[1]);
+      const runtime = await getRuntime(agentId);
+      if (!runtime) {
+        return sendJson(res, 404, { error: `agent not found: ${agentId}` });
+      }
+      const body = await readJsonBody(req);
+      const proof = await loadProofState(agentId);
+      const bundle = buildAgentBundle({
+        record: runtime.record,
+        memoryChunks: runtime.memory.list(),
+        entities: runtime.graph.listEntities(),
+        relations: runtime.graph.listRelations(),
+        growthProof: proof
+      });
+      try {
+        const listing = await bundleMarket.publish({
+          bundle,
+          title: typeof body.title === "string" ? body.title : undefined,
+          summary: typeof body.summary === "string" ? body.summary : undefined,
+          license: typeof body.license === "string" ? body.license : undefined,
+          priceCents: typeof body.priceCents === "number" ? body.priceCents : undefined,
+          currency: typeof body.currency === "string" ? body.currency : undefined
+        });
+        return sendJson(res, 201, { listing, generatedAt: new Date().toISOString() });
+      } catch (error) {
+        return sendJson(res, 409, {
+          error: error instanceof Error ? error.message : "market publishing failed",
+          hint: "先完成进化认证（EVO 证书），再上架 Bundle 分发市场。"
+        });
+      }
+    }
+
+    const marketBundleMatch = url.pathname.match(/^\/api\/market\/listings\/([^/]+)\/bundle$/);
+    if (req.method === "GET" && marketBundleMatch) {
+      const listingId = decodeURIComponent(marketBundleMatch[1]);
+      const bundle = bundleMarket.getBundle(listingId);
+      if (!bundle) {
+        return sendJson(res, 404, { error: `market listing not found: ${listingId}` });
+      }
+      return sendJson(res, 200, { bundle, generatedAt: new Date().toISOString() });
+    }
+
+    const marketUnpublishMatch = url.pathname.match(/^\/api\/market\/listings\/([^/]+)\/unpublish$/);
+    if (req.method === "POST" && marketUnpublishMatch) {
+      const listingId = decodeURIComponent(marketUnpublishMatch[1]);
+      const listing = await bundleMarket.unpublish(listingId);
+      if (!listing) {
+        return sendJson(res, 404, { error: `market listing not found: ${listingId}` });
+      }
+      return sendJson(res, 200, { listing, generatedAt: new Date().toISOString() });
+    }
+
     const crossModelMatch = url.pathname.match(/^\/api\/agents\/([^/]+)\/cross-model-check$/);
     if (req.method === "POST" && crossModelMatch) {
       const agentId = decodeURIComponent(crossModelMatch[1]);
@@ -884,6 +1068,115 @@ const server = createServer(async (req, res) => {
       return sendJson(res, 200, {
         proof: current,
         evalSuite,
+        generatedAt: new Date().toISOString()
+      });
+    }
+
+    // ===== API token management (local admin surface, /api) =====
+
+    const tokensMatch = url.pathname.match(/^\/api\/agents\/([^/]+)\/tokens$/);
+    if (tokensMatch && req.method === "POST") {
+      const agentId = decodeURIComponent(tokensMatch[1]);
+      if (!registry.get(agentId)) {
+        return sendJson(res, 404, { error: `agent not found: ${agentId}` });
+      }
+      const body = await readJsonBody(req);
+      const label = typeof body.label === "string" ? body.label : "default";
+      const issued = await apiTokenStore.issue(agentId, label);
+      return sendJson(res, 201, {
+        agentId,
+        tokenId: issued.record.id,
+        label: issued.record.label,
+        createdAt: issued.record.createdAt,
+        /** Plaintext is returned exactly once — store it securely. */
+        token: issued.plaintext,
+        note: "令牌明文仅此一次返回，服务端只保存 SHA-256 摘要。"
+      });
+    }
+
+    if (tokensMatch && req.method === "GET") {
+      const agentId = decodeURIComponent(tokensMatch[1]);
+      if (!registry.get(agentId)) {
+        return sendJson(res, 404, { error: `agent not found: ${agentId}` });
+      }
+      return sendJson(res, 200, {
+        agentId,
+        tokens: apiTokenStore.listForAgent(agentId),
+        generatedAt: new Date().toISOString()
+      });
+    }
+
+    const tokenRevokeMatch = url.pathname.match(/^\/api\/agents\/([^/]+)\/tokens\/([^/]+)\/revoke$/);
+    if (tokenRevokeMatch && req.method === "POST") {
+      const agentId = decodeURIComponent(tokenRevokeMatch[1]);
+      const tokenId = decodeURIComponent(tokenRevokeMatch[2]);
+      const revoked = await apiTokenStore.revoke(agentId, tokenId);
+      if (!revoked) {
+        return sendJson(res, 404, { error: `token not found for agent: ${tokenId}` });
+      }
+      const { tokenHash: _hash, ...publicRecord } = revoked;
+      return sendJson(res, 200, { agentId, token: publicRecord, generatedAt: new Date().toISOString() });
+    }
+
+    const usageMatch = url.pathname.match(/^\/api\/agents\/([^/]+)\/usage$/);
+    if (usageMatch && req.method === "GET") {
+      const agentId = decodeURIComponent(usageMatch[1]);
+      if (!registry.get(agentId)) {
+        return sendJson(res, 404, { error: `agent not found: ${agentId}` });
+      }
+      const events = await readApiUsage(apiUsageFile, agentId);
+      return sendJson(res, 200, summarizeApiUsage(agentId, events));
+    }
+
+    const evolutionMatch = url.pathname.match(/^\/api\/agents\/([^/]+)\/evolution$/);
+    if (req.method === "GET" && evolutionMatch) {
+      const agentId = decodeURIComponent(evolutionMatch[1]);
+      const record = registry.get(agentId);
+      if (!record) {
+        return sendJson(res, 404, { error: `agent not found: ${agentId}` });
+      }
+      const [growthRuns, proof] = await Promise.all([
+        readGrowthRuns(record.growthRunsFile),
+        loadProofState(agentId)
+      ]);
+      const eligibility = evaluateEvolutionEligibility({ record, growthRuns, proof });
+      return sendJson(res, 200, {
+        agentId,
+        evolution: record.evolution ?? null,
+        eligibility,
+        generatedAt: new Date().toISOString()
+      });
+    }
+
+    const evolutionCertifyMatch = url.pathname.match(/^\/api\/agents\/([^/]+)\/evolution\/certify$/);
+    if (req.method === "POST" && evolutionCertifyMatch) {
+      const agentId = decodeURIComponent(evolutionCertifyMatch[1]);
+      const record = registry.get(agentId);
+      if (!record) {
+        return sendJson(res, 404, { error: `agent not found: ${agentId}` });
+      }
+      const [growthRuns, proof] = await Promise.all([
+        readGrowthRuns(record.growthRunsFile),
+        loadProofState(agentId)
+      ]);
+      const eligibility = evaluateEvolutionEligibility({ record, growthRuns, proof });
+      if (!eligibility.eligible) {
+        return sendJson(res, 409, {
+          error: "进化认证条件未满足，未发证",
+          eligibility,
+          generatedAt: new Date().toISOString()
+        });
+      }
+      const certificate = buildEvolutionCertificate(record, eligibility);
+      const updated = await registry.updateEvolution(agentId, certificate);
+      const runtime = runtimes.get(agentId);
+      if (runtime) {
+        runtime.record = updated;
+      }
+      return sendJson(res, 200, {
+        agentId,
+        evolution: updated.evolution,
+        eligibility,
         generatedAt: new Date().toISOString()
       });
     }
@@ -1496,7 +1789,7 @@ function corsHeaders() {
   return {
     "Access-Control-Allow-Origin": corsOrigin,
     "Access-Control-Allow-Methods": "GET,POST,PUT,OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Headers": "Content-Type,Authorization",
     "Access-Control-Max-Age": "86400"
   };
 }

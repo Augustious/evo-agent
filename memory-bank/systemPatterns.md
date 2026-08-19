@@ -88,9 +88,37 @@ Phase 1–4 能力建设已完成。后续演进按 **价值闭环** 推进，�
 
 ### Agent Bundle（VC-9）
 
-- `kind: evo-agent-bundle`：manifest（含 charter/llm 绑定元数据）+ memoryChunks + graph + optional proof
+- `kind: evo-agent-bundle`：manifest（含 charter/llm 绑定元数据 + **evolution 证书**）+ memoryChunks + graph + optional proof
 - **不含**模型权重；`apiKeyEnv` 仅为环境变量名
 - 跨模型验收：同一记忆问答在切换 compute binding 后 status/citations 应保持
+
+### 进化认证（Evolution Certificate）
+
+- 模块：`src/platform/evolution.ts`；证书存于 `AgentRecord.evolution`（徽章制，**永不改 id/shortName**）。
+- 发证门槛（三条件 AND，且证据须新于上次认证）：completed run 有事实入库 / Task Delta ≥1 题改善 / 课程 done ≥ max(1, ⌈1/3⌉)。
+- 阶段递增 `evo-1 → evo-2`：每阶段要求新训练 + 新证明快照，防止一次训练反复领证。
+- API：`GET /api/agents/:id/evolution` 预览资格；`POST .../evolution/certify` 200 发证 / 409 返回中文未达标原因。
+- 证书随 Bundle manifest 导出并在导入时保留 = 资产 provenance（Q2 商业化基础）。
+
+### 公开 API 产品化（/v1，Q2）
+
+- **双面分离**：`/api/*` = 本地管理面（无鉴权，绑 127.0.0.1）；`/v1/*` = 商业化计费面（Bearer 鉴权 + 计量）。
+- **Token**：`src/platform/apiTokens.ts` — per-agent 令牌 `evo_sk_<48hex>`，**只存 SHA-256**（明文签发时返回一次）；可吊销；`useCount/lastUsedAt` 随调用更新。
+- **管理端点**：`POST/GET /api/agents/:id/tokens`、`POST .../tokens/:tokenId/revoke`、`GET /api/agents/:id/usage`。
+- **计费面端点**：`POST /v1/agents/:id/ask`（精简载荷，剥离运维字段）、`GET /v1/agents/:id/card`（公开名片含 EVO 证书，免计量）、`GET /v1/openapi.json`（免鉴权）。
+- **错误语义**：401 无/坏 token · 403 吊销或跨 agent · 404 agent 不存在 · 405 方法不符。
+- **计量**：`src/platform/apiUsage.ts` — `data/agents/api-usage.jsonl` 追加日志为唯一事实源，读取时聚合（byEndpoint/byToken/lastCalledAt）。
+- **OpenAPI**：TS 单源 `openapiSpec.ts`（零新依赖）；`openapi/evo-agent-v1.yaml` 为阅读版，以运行时 JSON 为准。
+
+### TS SDK 与 Bundle 证书分发市场（Q2-B/C）
+
+- **SDK 入口**：`src/sdk/index.ts`，包导出 `evo-agent/sdk`；`EvoAgentClient({ baseUrl, token, fetch? })` 封装 `askAgent` / `getAgentCard` / `getOpenApiSpec`。
+- **SDK 错误语义**：非 2xx 抛 `EvoAgentApiError(status, body)`，调用方可按 401/403/404 做产品化处理；SDK 不持有管理面能力，只调用 `/v1`。
+- **Package exports**：`.` 保持 DW-1 入口，`./platform` 导出平台模块，`./sdk` 导出商业调用 SDK；保留 `typesVersions` 便于 TS 解析。
+- **Market 模块**：`src/platform/bundleMarket.ts`；`FileBundleMarketStore` 将 listing + bundle 存入 `data/agents/bundle-market.json`。
+- **上架规则**：默认 `requireCertified=true`，无 `EvolutionCertificate` 的 Bundle 返回 409；仅内部评估可显式放宽为 uncertified listing。
+- **Market API**：`GET /api/market/listings`、`POST /api/agents/:id/market/publish`、`GET /api/market/listings/:id/bundle`、`POST /api/market/listings/:id/unpublish`。
+- **分发语义**：listing 暴露 title/summary/domain/assets/evolution/license/price；下载端返回完整 Bundle，证书随 manifest 保留；撤架不删除 provenance，但撤架后不可下载。
 
 ### 课程驱动成长（VC-8）
 

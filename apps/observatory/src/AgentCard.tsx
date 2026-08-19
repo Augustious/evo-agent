@@ -28,6 +28,14 @@ export function AgentCard({
     >
       <div className="agent-pick-top">
         <span className="agent-pick-code">{card.shortName}</span>
+        {card.evolution ? (
+          <span
+            className="evo-badge"
+            title={`进化认证 ${card.evolution.stage.toUpperCase()} · 真实训练已核验`}
+          >
+            {card.evolution.stage.toUpperCase()}
+          </span>
+        ) : null}
         <span className="status-pill" data-status={card.status}>
           {STATUS_LABEL[card.status]}
         </span>

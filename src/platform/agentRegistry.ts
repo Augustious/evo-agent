@@ -1,7 +1,8 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
-import type { AgentRecord, CreateAgentInput } from "./agentRecord.js";
+import type { AgentRecord, CreateAgentInput, EvolutionCertificate } from "./agentRecord.js";
+import { normalizeEvolution } from "./evolution.js";
 import {
   charterFromLegacyAgent,
   compileGrowthCharter,
@@ -105,6 +106,7 @@ export class FileAgentRegistry {
       charter: syncedCharter,
       growthKind: input.growthKind ?? "news_research",
       llm: input.llm ?? { provider: "env_default" },
+      evolution: normalizeEvolution(input.evolution) ?? null,
       memoryFile: `data/agents/${id}/memory.json`,
       graphFile: `data/agents/${id}/graph.json`,
       growthRunsFile: `data/agents/${id}/growth-runs.json`,
@@ -141,6 +143,24 @@ export class FileAgentRegistry {
         baseUrl: llm.baseUrl?.trim() || undefined,
         apiKeyEnv: llm.apiKeyEnv?.trim() || undefined
       },
+      updatedAt: new Date().toISOString()
+    };
+    this.agents.set(agentId, next);
+    await this.persist();
+    return next;
+  }
+
+  async updateEvolution(
+    agentId: string,
+    evolution: EvolutionCertificate | null
+  ): Promise<AgentRecord> {
+    const existing = this.agents.get(agentId);
+    if (!existing) {
+      throw new Error(`agent not found: ${agentId}`);
+    }
+    const next: AgentRecord = {
+      ...hydrateAgentRecord(existing),
+      evolution: normalizeEvolution(evolution),
       updatedAt: new Date().toISOString()
     };
     this.agents.set(agentId, next);
@@ -234,7 +254,8 @@ function hydrateAgentRecord(record: AgentRecord): AgentRecord {
       evalSuite: charter.evalSuite.length > 0 ? charter.evalSuite : evalSuite
     },
     learningGoals:
-      record.learningGoals?.length > 0 ? record.learningGoals : learningGoalsFromCharter(charter)
+      record.learningGoals?.length > 0 ? record.learningGoals : learningGoalsFromCharter(charter),
+    evolution: normalizeEvolution(record.evolution)
   };
 }
 
