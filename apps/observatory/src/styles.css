@@ -340,11 +340,12 @@ a.button {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin: 0 0 20px;
-  padding: 10px 0;
-  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  margin: 0 calc(50% - 50vw) 20px;
+  padding: 10px max(12px, calc((100vw - 1680px) / 2 + 12px));
+  background: #2b3949;
   backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid color-mix(in srgb, #2b3949 82%, #ffffff);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.1);
 }
 
 .surface-nav {
@@ -354,11 +355,16 @@ a.button {
 }
 
 .nav-link {
-  border: 1px solid var(--line);
+  border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 999px;
   padding: 8px 14px;
-  color: var(--muted);
-  background: var(--panel);
+  color: rgba(255, 255, 255, 0.78);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.nav-link:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.14);
 }
 
 .nav-link.active {
@@ -1339,6 +1345,7 @@ a.button {
 }
 
 .brand-name {
+  color: #ffffff;
   font-weight: 800;
   font-size: 0.95rem;
   letter-spacing: -0.01em;
@@ -1346,7 +1353,7 @@ a.button {
 }
 
 .brand-surface {
-  color: var(--muted);
+  color: rgba(255, 255, 255, 0.68);
   font-size: 0.76rem;
   line-height: 1.2;
   white-space: nowrap;
